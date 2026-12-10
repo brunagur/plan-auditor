@@ -1,0 +1,58 @@
+# Plan Auditor
+
+**A second pair of eyes on a budget, before it is approved.**
+
+Plan Auditor reads every line of an annual budget, checks it three ways, and shows the finance team where to look first, ranked by money. Code does every calculation. AI only writes the review memo, and code rejects any draft that contains a number not found in the results.
+
+![Review screen](screenshots/review.png)
+
+## The three checks
+
+| Check | What it finds |
+|---|---|
+| **1 · File errors** | Lines counted twice, subtotals that don't add up, flipped signs, amounts about ten times too large, blank or text cells, missing months |
+| **2 · Past forecasts** | Accounts whose actual spending keeps landing on the same side of the forecast, after removing what moved the whole company that month (prices, the exchange rate, demand) |
+| **3 · Assumptions** | The exchange rate, wage growth, inflation and interest rate in the plan, next to the latest figures published by the Bank of Israel and the Central Bureau of Statistics, with the effect in dollars |
+
+## How well it works
+
+It was tested on **100 invented company plans it had never seen**. Each plan had 20 problems planted in places and sizes drawn at random. The history had a typical monthly forecast miss of 7% and a period in which the whole company ran above or below forecast. The rules were fixed before these files were generated.
+
+| | Result |
+|---|---|
+| Planted problems caught | **1,868 of 2,000 (93.4%)** |
+| False alarms | 17 in 100 files |
+| File errors | 1,293 of 1,300 caught |
+| Past forecasts | 375 of 500 caught (88% at a 5% typical miss, 59% at 10%) |
+| Assumptions | 200 of 200 caught (a direct comparison, so this says little) |
+
+The simple rule "same side of the forecast in 10 of the last 12 months" caught fewer of the planted problems (67%). It also raised 221 false alarms when the whole company moved, because it blamed every department for a company-wide shift.
+
+**Limits:** this is a simulation, not a test on a real company's books. The forecast check rarely catches a steady gap in accounts that are hard to forecast, such as events or repairs (23%). Most false alarms come from one irregular month several times larger than usual.
+
+## How the AI is kept honest
+
+1. The AI receives a numbered list of facts taken from the results, and nothing else.
+2. It writes the memo and cites the facts behind each paragraph.
+3. Code rejects the draft if any number in it is not in the facts, or if any paragraph has no source. In development, it rejected a draft that wrote "$148,000" for a fact stated as "$148K".
+
+The memo for the example company was written once and saved, so the public demo makes no AI calls. Visitors who upload their own files can draft a memo with their own OpenAI key. The key is used for one request and then cleared.
+
+## Run it
+
+```bash
+pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
+
+| File | Purpose |
+|---|---|
+| `checks.py` | The three checks, pure calculation |
+| `report.py`, `app_pages/` | The two screens |
+| `ai_memo.py` | The AI memo and the rules that check it |
+| `make_test_data.py` | Builds the example company and the random test files |
+| `evaluate.py` | The test on 100 unseen files (`python evaluate.py`) |
+
+## Data
+
+The company (Demo Foods Ltd) and every amount in its plan are invented. The public figures are real and dated, each with its source link, in `data/public_figures.csv`. Update them before relying on the comparison.

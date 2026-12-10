@@ -1,0 +1,21 @@
+id,check,kind,problem,key,where,detail,effect_on_total_usd,planted_gap
+F1,File errors,duplicate,Line counted twice,Sales / Online / Commissions / 2027-03,"Budget sheet, rows 232 and 412",,37300.0,
+F2,File errors,duplicate,Line counted twice,G&A / Facilities / Office lease / 2027-07,"Budget sheet, rows 977 and 1546",,17100.0,
+F3,File errors,duplicate,Line counted twice,Operations / Plant South / Packaging / 2027-10,"Budget sheet, rows 718 and 1501",,148400.0,
+F4,File errors,subtotal,Subtotal does not add up,Sales / 2027-06,"Subtotals sheet, row 7",,95000.0,
+F5,File errors,subtotal,Subtotal does not add up,Operations / 2027-12,"Subtotals sheet, row 37",,-40000.0,
+F6,File errors,subtotal,Subtotal does not add up,R&D / 2027-03,"Subtotals sheet, row 53",,12500.0,
+F7,File errors,sign,Sign flipped,Operations / Procurement / Supplier rebates / 2027-05,"Budget sheet, row 917",,61000.0,
+F8,File errors,sign,Sign flipped,Logistics / Export / Customs / 2027-09,"Budget sheet, row 1222",,-25400.0,
+F9,File errors,large,Extra zero: ten times the intended amount,G&A / IT / Software / 2027-04,"Budget sheet, row 1579",,206100.0,
+F10,File errors,large,Extra zero: ten times the intended amount,Marketing / Brand / Promotions / 2027-11,"Budget sheet, row 476",,528300.0,
+F11,File errors,missing,Month missing from the account,R&D / Pilot plant / Software / 2027-08,"Budget sheet, after row 1414 (the 2027-08 line is not there)",,-8600.0,
+F12,File errors,blank,Amount left blank,Logistics / Warehouse North / Storage / 2027-02,"Budget sheet, row 1131",,-49300.0,
+F13,File errors,text,"Amount typed as text, so it is not summed",Marketing / Digital / Agencies / 2027-06,"Budget sheet, row 435",,-34200.0,
+B1,Past forecasts,bias,Actual runs 14% above the forecast,Marketing / Media,"History sheet, all 24 months",,,0.14
+B2,Past forecasts,bias,Actual runs 8% above the forecast,Logistics / Freight,"History sheet, all 24 months",,,0.08
+B3,Past forecasts,bias,Actual runs 11% below the forecast,R&D / Salaries,"History sheet, all 24 months",,,-0.11
+B4,Past forecasts,bias,Actual runs 10% above the forecast,Sales / Travel,"History sheet, all 24 months",,,0.1
+B5,Past forecasts,bias,Actual runs 7% above the forecast,G&A / Software,"History sheet, all 24 months",,,0.07
+A1,Assumptions,assumption,Plan differs from the public figure,Shekels per dollar,Assumptions sheet,"plan 3.45, public 3.285 (ILS per USD)",,
+A2,Assumptions,assumption,Plan differs from the public figure,Wage growth,Assumptions sheet,"plan 3.0, public 4.9 (% per year)",,

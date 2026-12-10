@@ -1,0 +1,53 @@
+{
+  "paragraphs": [
+    [
+      "A total of $4.9M in the FY2027 plan needs a second look before approval. This includes $1.4M from file errors, $2.0M related to past forecasts, and $1.5M from assumptions that differ from public figures. Fourteen file errors, six accounts with past forecast issues, and two key assumptions are flagged.",
+      [
+        "Plan Auditor summary"
+      ]
+    ],
+    [
+      "The most material items are the assumptions on exchange rates and wage growth, and the recurring overspending in Logistics and Marketing. The plan uses a Shekels per dollar rate of 3.45, while the public figure is 3.285. This difference affects both costs and revenue, with $935K in operating profit at stake. Wage growth is planned at 3% versus a public figure of 4.9%, which could mean $592K in additional salary costs if the public rate is used. For both assumptions, we should confirm why the plan differs from the public figures and whether the current rates are justified.",
+      [
+        "Assumptions sheet \u00b7 Bank of Israel",
+        "Assumptions sheet \u00b7 Central Bureau of Statistics"
+      ]
+    ],
+    [
+      "Past forecasts show that Logistics / Freight and Marketing / Media have consistently exceeded their forecasts over the last 24 months, by 8% and 13% on average, respectively. The next year's plans for these accounts are $8,012,600 and $4,635,300, with $634K and $609K in question. It is important to check if the new forecasts reflect the actual spending trends and whether adjustments are needed.",
+      [
+        "History sheet \u00b7 Logistics / Freight",
+        "History sheet \u00b7 Marketing / Media"
+      ]
+    ],
+    [
+      "There are also significant file errors, including a $587,000 entry for Marketing / Brand / Promotions in November 2027, which is about ten times the usual monthly amount, and a $229,000 entry for G&A / IT / Software in April 2027, also about ten times the norm. Additionally, a $148,000 line for Operations / Plant South / Packaging in October 2027 was counted twice. These should be verified and corrected before approval.",
+      [
+        "Budget sheet, row 476",
+        "Budget sheet, row 1579",
+        "Budget sheet, rows 718 and 1501"
+      ]
+    ],
+    [
+      "I recommend holding approval until the reasons for the assumption differences are clarified, the recurring overspending in key accounts is addressed, and all file errors are corrected.",
+      [
+        "Plan Auditor summary",
+        "Assumptions sheet \u00b7 Bank of Israel",
+        "History sheet \u00b7 Logistics / Freight",
+        "History sheet \u00b7 Marketing / Media",
+        "Assumptions sheet \u00b7 Central Bureau of Statistics",
+        "Budget sheet, row 476",
+        "Budget sheet, row 1579",
+        "Budget sheet, rows 718 and 1501"
+      ]
+    ]
+  ],
+  "problems": [],
+  "model": "gpt-4.1-2025-04-14",
+  "date": "2026-12-10",
+  "raw": "A total of $4.9M in the FY2027 plan needs a second look before approval. This includes $1.4M from file errors, $2.0M related to past forecasts, and $1.5M from assumptions that differ from public figures. Fourteen file errors, six accounts with past forecast issues, and two key assumptions are flagged. [F0]\n\nThe most material items are the assumptions on exchange rates and wage growth, and the recurring overspending in Logistics and Marketing. The plan uses a Shekels per dollar rate of 3.45, while the public figure is 3.285. This difference affects both costs and revenue, with $935K in operating profit at stake. Wage growth is planned at 3% versus a public figure of 4.9%, which could mean $592K in additional salary costs if the public rate is used. For both assumptions, we should confirm why the plan differs from the public figures and whether the current rates are justified. [F1, F4]\n\nPast forecasts show that Logistics / Freight and Marketing / Media have consistently exceeded their forecasts over the last 24 months, by 8% and 13% on average, respectively. The next year's plans for these accounts are $8,012,600 and $4,635,300, with $634K and $609K in question. It is important to check if the new forecasts reflect the actual spending trends and whether adjustments are needed. [F2, F3]\n\nThere are also significant file errors, including a $587,000 entry for Marketing / Brand / Promotions in November 2027, which is about ten times the usual monthly amount, and a $229,000 entry for G&A / IT / Software in April 2027, also about ten times the norm. Additionally, a $148,000 line for Operations / Plant South / Packaging in October 2027 was counted twice. These should be verified and corrected before approval. [F5, F7, F8]\n\nI recommend holding approval until the reasons for the assumption differences are clarified, the recurring overspending in key accounts is addressed, and all file errors are corrected. [F0, F1, F2, F3, F4, F5, F7, F8]",
+  "tokens": {
+    "input": 764,
+    "output": 471
+  }
+}

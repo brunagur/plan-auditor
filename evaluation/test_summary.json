@@ -1,0 +1,27 @@
+{
+  "files": 100,
+  "planted": 2000,
+  "caught": 1868,
+  "false_alarms": 17,
+  "files_with_false_alarms": 14,
+  "typical_miss": 0.07,
+  "by_check": {
+    "File errors": {
+      "caught": "1,293 of 1,300 (99%)",
+      "false_alarms": 16
+    },
+    "Past forecasts": {
+      "caught": "375 of 500 (75%)",
+      "false_alarms": 1
+    },
+    "Assumptions": {
+      "caught": "200 of 200 (100%)",
+      "false_alarms": 0
+    }
+  },
+  "past_forecasts_by_typical_miss": {
+    "5%": "441 of 500 (88%)",
+    "7%": "375 of 500 (75%)",
+    "10%": "293 of 500 (59%)"
+  }
+}

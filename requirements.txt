@@ -1,0 +1,6 @@
+streamlit>=1.67
+pandas>=2.2
+numpy>=2.0
+openpyxl>=3.1
+altair>=5.5
+openai>=2.0
