@@ -8,9 +8,12 @@ be tested out of sample on real figures:
      same side of the budget.
   2. 2025 is kept hidden. Did the flagged accounts miss the same way again in 2025?
 
-The city posts one annual budget per account, so the monthly forecast is that budget spread evenly
-over 12 months. The accounts are department x expense character (personal services, benefits,
-supplies, contractual services): the level a finance team would review.
+The city posts one annual budget per account, so a monthly forecast has to be made from it. Two ways
+are measured: spread evenly over 12 months, and spread by the account's own seasonal pattern in the
+other years of the history (a month's actual never shapes its own forecast). The seasonal spread was
+chosen with 2024 as the hidden year and then confirmed on 2025, so the 2025 figures were not tuned.
+The accounts are department x expense character (personal services, benefits, supplies, contractual
+services): the level a finance team would review.
 
 Run:  python evaluation/real_data_baton_rouge.py path/to/City-Parish_Expense_Budget.csv
 Writes evaluation/real_data_baton_rouge.json.
@@ -52,20 +55,35 @@ def yearly(df):
     return budget, monthly
 
 
-def history_for(monthly, years):
+def history_for(monthly, years, spread="seasonal"):
+    """The history as forecast vs actual by month, with the annual budget spread 'even' or 'seasonal'."""
     h = monthly[monthly.year.isin(years)]
     # Only accounts with a budget every year and a full 12 months, so every gap is a real comparison.
     full = h.groupby(["department", "account"]).filter(
         lambda g: (g.budget > 0).all() and g.month.nunique() == 12 * len(years) and
         len(g) == 12 * len(years))
+    if spread == "even":
+        forecast = full.budget / 12
+    else:
+        # Each month's share of the year, taken from the account's OTHER years in the window, so a month's
+        # own actual never shapes its own forecast. Shares are then rescaled to add up to the year's budget.
+        year_total = full.groupby(["department", "account", "year"]).actual.transform("sum")
+        share = (full.actual / year_total).where(year_total > 0)
+        month_number = full.month.str[-2:]
+        by_month = [full.department, full.account, month_number]
+        others = ((share.groupby(by_month).transform("sum") - share.fillna(0))
+                  / (share.groupby(by_month).transform("count") - share.notna().astype(int)))
+        others = others.clip(lower=0).fillna(1 / 12)
+        forecast = full.budget * others / others.groupby([full.department, full.account, full.year]).transform("sum")
     return pd.DataFrame({"department": full.department, "account": full.account, "type": "Cost",
-                         "month": full.month, "forecast_usd": full.budget / 12, "actual_usd": full.actual})
+                         "month": full.month, "forecast_usd": forecast, "actual_usd": full.actual})
 
 
-def test_year_gaps(budget, monthly):
-    """Each account's 2025 gap after taking out what moved the whole city: actual / budget - 1 - median."""
-    y = monthly[monthly.year == TEST_YEAR].groupby(["department", "account"]).agg(actual=("actual", "sum"),
-                                                                                  budget=("budget", "first"))
+def test_year_gaps(monthly, year=TEST_YEAR):
+    """Each account's gap in the hidden year, after taking out what moved the whole city:
+    actual / budget - 1 - the median of all accounts."""
+    y = monthly[monthly.year == year].groupby(["department", "account"]).agg(actual=("actual", "sum"),
+                                                                             budget=("budget", "first"))
     y = y[y.budget > 0]
     y["gap"] = y.actual / y.budget - 1
     y["own"] = y.gap - y.gap.median()
@@ -130,30 +148,38 @@ def through_the_app(monthly, history, plan_year=TEST_YEAR):
 
 def main(path):
     df = load(path)
-    budget, monthly = yearly(df)
-    gaps = test_year_gaps(budget, monthly)
+    _budget, monthly = yearly(df)
     result = {"source": "City of Baton Rouge / Parish of East Baton Rouge, City-Parish Expense Budget "
                         "(data.brla.gov, dataset 5emz-4788, public domain), downloaded 2026-12-11",
               "accounts_are": "department x expense character (personal services, employee benefits, "
                               "supplies, contractual services)",
-              "forecast_is": "the annual original budget spread evenly over 12 months",
-              "test_year": TEST_YEAR, "windows": {}}
-    for name, years in WINDOWS.items():
-        history = history_for(monthly, list(years))
-        started = time.perf_counter()
-        accounts, _company = checks.judge_history(history)
-        seconds = time.perf_counter() - started
-        accounts["same_side_count"] = accounts.same_side
-        v = validate(accounts, gaps)
-        v.update({"history_months": int(history.month.nunique()), "accounts_judged": int(len(accounts)),
-                  "history_lines": int(len(history)), "seconds": round(seconds, 1)})
-        result["windows"][name] = v
-        print(f"\n{name}: {len(history):,} history lines, {len(accounts)} accounts judged in {seconds:.1f}s")
-        for part in ("flagged", "not_flagged"):
-            p = v[part]
-            print(f"  {part:12s} {p['accounts']:4d} accounts, same side in {TEST_YEAR}: "
-                  f"{p['same_side_next_year']} ({p['share_same_side']}), typical gap {p['typical_gap_next_year']}")
-    history = history_for(monthly, list(WINDOWS["36 months (2022-2024)"]))
+              "forecast_is": {"even": "the annual original budget spread evenly over 12 months",
+                              "seasonal": "the annual original budget spread by the account's own monthly "
+                                          "pattern in the other years of the history"},
+              "how_chosen": "the seasonal spread was picked with 2024 hidden, then confirmed with 2025 hidden",
+              "runs": {}}
+    for test_year in (2024, TEST_YEAR):
+        gaps = test_year_gaps(monthly, test_year)
+        windows = {"36 months": range(test_year - 3, test_year), "all since 2018": range(2018, test_year)}
+        for spread in ("even", "seasonal"):
+            for name, years in windows.items():
+                history = history_for(monthly, list(years), spread)
+                started = time.perf_counter()
+                accounts, _company = checks.judge_history(history)
+                seconds = time.perf_counter() - started
+                accounts["same_side_count"] = accounts.same_side
+                v = validate(accounts, gaps)
+                v.update({"history_months": int(history.month.nunique()), "accounts_judged": int(len(accounts)),
+                          "history_lines": int(len(history)), "seconds": round(seconds, 1)})
+                key = f"{spread} · {name} ({years[0]}-{years[-1]}) · hidden year {test_year}"
+                result["runs"][key] = v
+                print(f"\n{key}: {len(accounts)} accounts judged in {seconds:.1f}s")
+                for part in ("flagged", "not_flagged"):
+                    p = v[part]
+                    print(f"  {part:12s} {p['accounts']:4d} accounts, same side in {test_year}: "
+                          f"{p['same_side_next_year']} ({p['share_same_side']}), by 3%+: "
+                          f"{p['same_side_by_3pct_or_more']}, typical gap {p['typical_gap_next_year']}")
+    history = history_for(monthly, list(range(TEST_YEAR - 3, TEST_YEAR)), "seasonal")
     result["through_the_app"] = through_the_app(monthly, history)
     print("\nThrough the app:", json.dumps(result["through_the_app"], indent=1, default=str))
     out = Path(__file__).with_name("real_data_baton_rouge.json")

@@ -255,7 +255,7 @@ if result:
             "**Where it is weaker**\n\n"
             "- The 100 files are a simulation. On a real city budget (Baton Rouge, public data, 2018 to 2025), "
             "the accounts flagged from 36 months of history missed the same way again the next year "
-            "68% of the time, against 59% for the rest, and by more. Real books are the harder test.\n"
+            "78% of the time, against 61% for the rest. Real books are the harder test.\n"
             "- The assumptions check is a direct comparison of two numbers, so its perfect score says little.\n"
             "- The past forecasts check weakens as forecasts get noisier. Caught at a typical miss of "
             + ", ".join(f"{level}: {value}" for level, value in by_miss.items()) + ".\n"
