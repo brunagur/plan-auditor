@@ -42,7 +42,7 @@ A review of a plan this size (1,730 lines, 24 months of history) takes an analys
 
 ## Your own files
 
-Any layout works: Excel or CSV, one or several files, sheets with any name, one row per month or one column per month, your own column names (`Dept`, `GL Account`, `Period`, `Actuals`, `Mar-27`...). The app guesses which sheet is the budget, the history, the subtotals, the assumptions and the public figures, shows what it understood, and lets you correct it before the checks run. Only the budget is required: each other part switches on a check, and the review says what was skipped and why. Files are read in memory and never stored.
+Any layout works: Excel or CSV, one or several files, sheets with any name, one row per month or one column per month, your own column names (`Dept`, `GL Account`, `Period`, `Actuals`, `Mar-27`...). The app guesses which sheet is the budget, the history, the subtotals, the assumptions and the public figures, shows what it understood, and lets you correct it before the checks run. Only the budget is required: each other part switches on a check, and the review says what was skipped and why. A single "budget vs actual" export also works: the forecast for the latest year (or the year you pick) is taken as the plan and the earlier months as the history. Files are read in memory and never stored; the upload limit is 50 MB.
 
 ## How the AI is kept honest
 

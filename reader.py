@@ -95,17 +95,23 @@ def guess_columns(columns, roles):
     normalized = {c: _norm(c) for c in columns}
     found, taken = {}, set()
     for role in roles:
-        best = None
+        best, best_score = None, (0, 0)
         for column, name in normalized.items():
             if column in taken:
                 continue
-            for synonym in SYNONYMS[role]:
+            score = (0, 0)
+            for rank, synonym in enumerate(SYNONYMS[role]):
                 if name == synonym or name.replace(" ", "") == synonym.replace(" ", ""):
-                    best = column
+                    score = (3, -rank)  # the name itself
                     break
-                if best is None and re.search(rf"\b{re.escape(synonym)}\b", name):
-                    best = column
-            if best == column and name == normalized[best]:
+                if re.search(rf"\b{re.escape(synonym)}\b", name):
+                    # A name that contains the word. A code or id column ("Account ID") loses to a plain one,
+                    # and the role's usual word ("account") beats a looser one ("description").
+                    level = 1 if re.search(r"\b(id|code|no|number|key)\b", name) else 2
+                    score = max(score, (level, -rank))
+            if score > best_score:
+                best, best_score = column, score
+            if best_score[0] == 3:
                 break
         if best is not None:
             found[role], taken = best, taken | {best}
@@ -161,7 +167,7 @@ def read_workbook(file):
     """Every sheet of an Excel or CSV file, as {name: table}, with blank rows and columns dropped."""
     name = getattr(file, "name", str(file)).lower()
     if name.endswith(".csv"):
-        sheets = {"Sheet1": pd.read_csv(file)}
+        sheets = {"Sheet1": pd.read_csv(file, low_memory=False)}
     else:
         sheets = pd.read_excel(file, sheet_name=None)
     out = {}
@@ -185,7 +191,31 @@ def plan_reading(sheets):
             roles = ROLES_BY_SHEET[kind]
             plan[kind] = {"sheet": name, "wide": kind in ("budget", "history") and is_wide(table),
                           "columns": guess_columns(table.columns, roles)}
+    if plan["budget"] is None and plan["history"] is not None:
+        # One "budget vs actual" table and nothing else: its forecast column for the latest year is the plan.
+        plan["budget"] = budget_from_history(plan["history"], sheets[plan["history"]["sheet"]])
     return plan
+
+
+def budget_from_history(history_plan, table):
+    """A budget reading that takes the plan from the forecast column of a budget-vs-actual sheet."""
+    h = history_plan["columns"]
+    columns = {role: h[role] for role in ("department", "account", "type", "month") if role in h}
+    columns["amount"] = h["forecast"]
+    extra = guess_columns([c for c in table.columns if c not in h.values()], ["cost_center", "paid_in"])
+    columns.update(extra)
+    return {"sheet": history_plan["sheet"], "wide": history_plan["wide"], "columns": columns}
+
+
+def same_sheet(plan):
+    """True when the budget is read from the history sheet (one budget-vs-actual table)."""
+    return bool(plan.get("budget") and plan.get("history") and plan["budget"]["sheet"] == plan["history"]["sheet"])
+
+
+def latest_year(table, month_column):
+    """The latest year among the months of a column, or None."""
+    months = table[month_column].map(parse_month).dropna() if month_column in table.columns else pd.Series(dtype=str)
+    return int(months.str[:4].astype(int).max()) if len(months) else None
 
 
 def _value_type(account):
@@ -237,6 +267,21 @@ def build_tables(sheets, plan, plan_year=None):
     budget = budget[budget.month.notna()].reset_index(drop=True)
     if budget.empty:
         raise ValueError("The months in the budget could not be read. Use 2027-03, Mar-27 or March 2027.")
+    shared = same_sheet(plan)
+    year = None
+    if shared:
+        # One budget-vs-actual table: the plan is its forecast for one year, the history is the months before.
+        year = plan_year or int(budget.month.str[:4].astype(int).max())
+        budget = budget[budget.month.str.startswith(f"{year}-")].reset_index(drop=True)
+        if budget.empty:
+            raise ValueError(f"The sheet has no months in {year}. Choose the year of the plan.")
+        notes.append(f"One table of forecast and actual: the forecast for {year} is taken as the plan and the "
+                     f"months before {year} as the history.")
+    repeated = int(budget.duplicated(["department", "cost_center", "account", "month"], keep=False).sum())
+    if repeated > max(20, len(budget) // 20):
+        notes.append(f"{repeated:,} of {len(budget):,} lines share a department, cost center, account and month, "
+                     "so they count as duplicates. If the file has more levels (division, program, project), "
+                     "use 'Correct the reading' to take the level that tells lines apart as the cost center.")
     if "department" not in cols:
         notes.append("No department column: each account is treated as its own department.")
     if "cost_center" not in cols:
@@ -304,6 +349,8 @@ def build_tables(sheets, plan, plan_year=None):
         for column in ("department", "account"):
             history[column] = history[column].astype(str).str.strip()
         history = history.dropna(subset=["month", "forecast_usd", "actual_usd"])
+        if shared:
+            history = history[history.month < f"{year}-01"]
         history = history.groupby(["department", "account", "type", "month"], as_index=False)[
             ["forecast_usd", "actual_usd"]].sum()
         if history.month.nunique() < 12:

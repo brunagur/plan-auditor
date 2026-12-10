@@ -47,6 +47,23 @@ def test_parse_month_accepts_common_spellings():
     assert reader.parse_month(None) is None
 
 
+def test_one_budget_vs_actual_table_gives_plan_and_history():
+    """A single 'budget vs actual' export: the latest year's forecast is the plan, earlier months the history."""
+    months = pd.period_range("2023-01", "2025-12", freq="M").strftime("%Y-%m")
+    rows = [{"Dept": d, "Account": a, "Period": m, "Budget": 1000.0, "Actual": 1000.0 + (i % 7) * 10}
+            for d in ("Sales", "Ops") for a in ("Travel", "Rent") for i, m in enumerate(months)]
+    sheets = reader.read_workbook(_csv(pd.DataFrame(rows), "bva.csv"))
+    plan = reader.plan_reading(sheets)
+    assert reader.same_sheet(plan) and plan["budget"]["columns"]["amount"] == "Budget"
+    budget, _subtotals, _assumptions, history, _public, notes = reader.build_tables(sheets, plan)
+    assert sorted(budget.month.unique()) == list(months[-12:])
+    assert len(budget) == 4 * 12
+    assert history.month.max() == "2024-12" and history.month.nunique() == 24
+    assert any("forecast for 2025" in n for n in notes)
+    budget, *_rest = reader.build_tables(sheets, plan, plan_year=2024)
+    assert budget.month.str.startswith("2024").all()
+
+
 def test_example_files_read_the_same_through_the_flexible_reader():
     files = [open(ROOT / "data" / name, "rb") for name in ("budget_fy2027.xlsx", "history_24m.xlsx", "public_figures.csv")]
     tables, plan, _sheets = report.read_upload(files)

@@ -16,3 +16,6 @@ paddingBottom = "3rem"
 
 [client]
 toolbarMode = "viewer"
+
+[server]
+maxUploadSize = 50

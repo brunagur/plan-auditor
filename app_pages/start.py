@@ -77,6 +77,8 @@ def reading_summary(plan):
             rows.append((name, NOT_HERE, "Skipped" if kind != "budget" else "Needed"))
             continue
         layout = " · one column per month" if p["wide"] else ""
+        if kind == "budget" and reader.same_sheet(plan):
+            layout += " · the forecast column, latest year"
         found = ", ".join(f"{ROLE_NAMES[r]} ← {c}" for r, c in p["columns"].items())
         rows.append((name, p["sheet"] + layout, found or "No column recognised"))
     return pd.DataFrame(rows, columns=["Part", "Sheet", "Columns recognised"])
@@ -141,7 +143,12 @@ with st.expander("Check your own files", icon=":material/upload_file:"):
                                                  key=f"{batch}:{kind}:{role}")
                 plan = plan_from_widgets(sheets, guess, batch)
             plan_year = None
-            if any(p and p["wide"] for p in plan.values()):
+            if reader.same_sheet(plan):
+                sheet = sheets[plan["budget"]["sheet"]]
+                latest = reader.latest_year(sheet, plan["budget"]["columns"].get("month", ""))
+                plan_year = st.number_input("Year of the plan (the earlier months are the history)", 2000, 2100,
+                                            latest or pd.Timestamp.today().year, key=f"{batch}:year")
+            elif any(p and p["wide"] for p in plan.values()):
                 plan_year = st.number_input("Year of the plan, for month headers without a year", 2000, 2100,
                                             pd.Timestamp.today().year + 1, key=f"{batch}:year")
             if st.button("Run the checks", type="primary", icon=":material/play_arrow:", key="check_files"):
