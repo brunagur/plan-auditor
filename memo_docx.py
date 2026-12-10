@@ -11,7 +11,7 @@ from docx.shared import Pt, RGBColor
 
 from report import CHECKS, describe, money, totals
 
-NAVY = RGBColor(0x0F, 0x3F, 0x3C)
+NAVY = RGBColor(0x1E, 0x29, 0x3B)
 GRAY = RGBColor(0x5B, 0x64, 0x72)
 INK = RGBColor(0x11, 0x18, 0x27)
 BAR = {"File errors": "2563EB", "Past forecasts": "F59E0B", "Assumptions": "8B5CF6"}

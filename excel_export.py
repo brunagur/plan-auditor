@@ -7,7 +7,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-NAVY = "0F3F3C"
+NAVY = "1E293B"
 HEADER = PatternFill("solid", fgColor=NAVY)
 FLAG = PatternFill("solid", fgColor="FFF3C4")  # soft yellow
 FLAG_STRONG = PatternFill("solid", fgColor="FFE08A")

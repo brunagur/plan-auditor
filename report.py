@@ -21,9 +21,10 @@ CHECKS = ["File errors", "Past forecasts", "Assumptions"]
 COLOR = {"File errors": "#2563EB", "Past forecasts": "#F59E0B", "Assumptions": "#8B5CF6"}
 ACTION = {"File errors": "Fix the file", "Past forecasts": "Ask the department", "Assumptions": "Confirm the figure"}
 COLOR_ON_NAVY = {"File errors": "#60A5FA", "Past forecasts": "#FBBF24", "Assumptions": "#C4B5FD"}
-# The dark panels are deep teal; the names keep "navy" from the first version.
-NAVY, NAVY_CARD, ON_NAVY_SOFT, ON_NAVY_MUTED = "#0F3F3C", "#175551", "#D7E9E6", "#A8C8C3"
-MUTED, RULE = "#5B6472", "#E5E7EB"
+# The dark panels are graphite (slate); the names keep "navy" from the first version.
+NAVY, NAVY_CARD, ON_NAVY_SOFT, ON_NAVY_MUTED = "#1E293B", "#2B3749", "#DCE3EC", "#A7B3C4"
+MUTED, RULE = "#5B6472", "#DDE3EA"
+CARD_SHADOW = "0 1px 2px rgba(15,23,42,.06), 0 10px 28px -16px rgba(15,23,42,.25)"
 
 
 
@@ -342,7 +343,8 @@ def top_html(review, count=5):
             f'background:{color};width:{max(2, 100 * f.amount_usd / largest):.0f}%"></div></div>'
             f'<span style="width:64px;text-align:right;font-weight:600;font-size:17px;'
             f'font-variant-numeric:tabular-nums">{e(money(f.amount_usd))}</span></div>')
-    return (f'<div style="border:1px solid {RULE};border-radius:12px;padding:24px 28px 10px">'
+    return (f'<div style="border:1px solid {RULE};border-radius:12px;padding:24px 28px 10px;background:#FFFFFF;'
+            f'box-shadow:{CARD_SHADOW}">'
             f'<div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;'
             f'gap:4px 16px;margin-bottom:12px"><span role="heading" aria-level="2" style="font-size:19px;'
             f'font-weight:600;letter-spacing:-.01em">Where to look first</span>'

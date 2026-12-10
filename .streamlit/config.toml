@@ -1,11 +1,12 @@
 [theme]
 base = "light"
-primaryColor = "#0F3F3C"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F7F6"
+primaryColor = "#1E293B"
+backgroundColor = "#F5F7FA"
+secondaryBackgroundColor = "#E9EEF4"
 textColor = "#111827"
-linkColor = "#0F766E"
-borderColor = "#DFE7E5"
+linkColor = "#2563EB"
+borderColor = "#DDE3EA"
+baseRadius = "12px"
 font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
 chartCategoricalColors = ["#2563EB", "#F59E0B", "#8B5CF6"]
 headingFontSizes = ["2.25rem", "1.75rem", "1.3rem", "1.1rem", "1rem", "0.9rem"]

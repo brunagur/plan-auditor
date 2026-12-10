@@ -28,7 +28,8 @@ NAVY, GRAY = report.NAVY, "#C9CED6"
 BLUE, AMBER = report.COLOR["File errors"], report.COLOR["Past forecasts"]
 pvs = review.get("plan_vs_spent")
 if pvs is not None and len(pvs["costs_by_department"]):
-    with st.container(border=True):
+    (chart_card,) = st.columns(1, border=True)  # a bordered column is a card (see the card style in streamlit_app.py)
+    with chart_card:
         with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
             st.subheader(f"{pvs['plan_label']} next to what was really spent", anchor=False)
             st.html(report.chart_key_html([(GRAY, pvs["last_label"]), (NAVY, pvs["plan_label"])]))
@@ -58,7 +59,7 @@ if pvs is not None and len(pvs["costs_by_department"]):
         labels = (base.transform_filter(alt.datum.series == pvs["plan_label"])
                   .mark_text(align="left", dx=6, fontWeight="bold", fontSize=13, color=NAVY)
                   .encode(text="text:N"))
-        st.altair_chart(bars + labels, height=46 * len(depts) + 40,
+        st.altair_chart((bars + labels).configure(background="transparent", font="Inter"), height=46 * len(depts) + 40,
                         alt=f"Costs by department: {pvs['plan_label'].lower()} next to {pvs['last_label'].lower()}, "
                             "with the change in percent")
         total_pct = depts.plan.sum() / depts["last"].sum() - 1
@@ -99,7 +100,8 @@ with file_col:
             tooltip=[alt.Tooltip("problem:N", title="Problem"), alt.Tooltip("lines:Q", title="Lines"),
                      alt.Tooltip("amount:Q", title="Money in question", format="$,.0f")])
         chart = (base.mark_bar(cornerRadius=3, color=BLUE)
-                 + base.mark_text(align="left", dx=6, fontWeight="bold").encode(text="text:N"))
+                 + base.mark_text(align="left", dx=6, fontWeight="bold").encode(text="text:N")
+                 ).configure(background="transparent", font="Inter")
         st.altair_chart(chart, height=34 * len(by_problem) + 20,
                         alt="File errors by kind, with the money in question and the number of lines")
         st.caption("Rows and amounts: in the full list below and in the Excel export.")
@@ -137,7 +139,7 @@ with forecast_col:
             )
         )
         st.html(report.chart_key_html([(AMBER, "Keeps missing the same way"), ("#C2C2C2", "No clear pattern")]))
-        st.altair_chart(chart, height=30 * len(shown) + 50,
+        st.altair_chart(chart.configure(background="transparent", font="Inter"), height=30 * len(shown) + 50,
                         alt="Average gap between actual and forecast by account; the accounts that keep "
                             "missing the same way are highlighted")
         others = len(accounts) - len(shown)
@@ -179,7 +181,7 @@ with forecast_col:
                                     align=alt.expr("datum.pct_vs_last >= 0 ? 'left' : 'right'")).encode(text="text:N")
             st.html(report.chart_key_html([(AMBER, f"Asks for more than {pvs['last_label'].lower()}"),
                                            (BLUE, f"Asks for less than {pvs['last_label'].lower()}")]))
-            st.altair_chart(bars + labels, height=34 * len(table) + 50,
+            st.altair_chart((bars + labels).configure(background="transparent", font="Inter"), height=34 * len(table) + 50,
                             alt=f"{pvs['plan_label']} against {pvs['last_label'].lower()}, per flagged account, "
                                 "in percent")
             with st.expander("Why these accounts: the gap against their own forecast"):
@@ -213,7 +215,7 @@ with assumption_col:
             if detail and detail[2]:
                 st.caption(f"[{md(detail[0])}]({detail[2]})", help=detail[1])
 
-memo_col, proof_col = st.columns([3, 2])
+memo_col, proof_col = st.columns([3, 2], border=True)
 
 CODE_FOOTER = "Draft assembled by code from the findings. Review and edit before sending."
 
@@ -247,7 +249,7 @@ def draft_with_ai(review):
         st.session_state["upload_ai_memo"] = {**result, "label": review["label"]}
 
 
-with memo_col.container(border=True, height="stretch"):
+with memo_col:
     st.subheader("Review memo", anchor=False)
     ai = report.example_ai_memo() if review["example"] else st.session_state.get("upload_ai_memo")
     if ai and ai.get("label") not in (None, review["label"]):
@@ -293,7 +295,7 @@ with memo_col.container(border=True, height="stretch"):
             if problem:
                 st.error(problem)
 
-with proof_col.container(border=True, height="stretch"):
+with proof_col:
     result = report.proof()
     if result:
         st.subheader(f"Proof, measured on {result['files']} test files", anchor=False)

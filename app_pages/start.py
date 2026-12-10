@@ -233,10 +233,10 @@ if result:
     st.space("small")
     st.subheader(f"Tested on {result['files']} files it had never seen", anchor=False)
     st.caption("Each file is an invented company plan with 20 problems planted in places and sizes drawn at random.")
-    caught_col, share_col, alarm_col = st.columns(3)
-    caught_col.metric("Planted problems caught", f"{result['caught']:,} of {result['planted']:,}", border=True)
-    share_col.metric("Share caught", f"{result['caught'] / result['planted']:.1%}", border=True)
-    alarm_col.metric("False alarms", f"{result['false_alarms']} in {result['files']} files", border=True)
+    caught_col, share_col, alarm_col = st.columns(3, border=True)
+    caught_col.metric("Planted problems caught", f"{result['caught']:,} of {result['planted']:,}")
+    share_col.metric("Share caught", f"{result['caught'] / result['planted']:.1%}")
+    alarm_col.metric("False alarms", f"{result['false_alarms']} in {result['files']} files")
     with st.expander("How this was measured, and where it is weaker"):
         st.markdown(
             f"Each test file has 13 file errors, 5 accounts whose actual runs 5% to 15% away from forecast, "
@@ -259,7 +259,8 @@ if result:
             "irregular account. It was not a planted error, but it is worth a look.")
 
 st.space("small")
-with st.container(border=True, horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
+(cta,) = st.columns(1, border=True)
+with cta.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
     st.markdown("**See what a finished review looks like**  \n"
                 f"The invented company, {example['budget_lines']:,} budget lines, "
                 f"{example['history_months']} months of history.")
