@@ -161,7 +161,9 @@ with memo_col.container(border=True, height="stretch"):
     for text, sources in paragraphs:
         st.markdown(md(text) + "  \n" + " ".join(f":gray-badge[{md(source)}]" for source in sources))
     st.caption(footer + " You approve before anything is sent.")
-    st.download_button("Export review memo", report.memo_as_text(review, paragraphs, footer), "review_memo.txt",
+    from memo_docx import memo_docx
+    st.download_button("Export review memo (Word)", memo_docx(review, paragraphs, footer), "review_memo.docx",
+                       mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                        icon=":material/download:", on_click="ignore", key="export_memo")
     if not review["example"] and not ai and not findings.empty:
         with st.expander("Draft this memo with AI, using your own OpenAI key", icon=":material/auto_awesome:"):
@@ -193,7 +195,11 @@ with st.expander(f"All {len(findings)} findings", icon=":material/list:"):
                                      "amount_usd": "Money in question (USD)", "note": "Numbers behind it"})
     st.dataframe(table.drop(columns="kind"), hide_index=True, alt="Every finding of the three checks",
                  column_config={"Money in question (USD)": st.column_config.NumberColumn(format="dollar")})
-    st.download_button("Download the findings", findings.to_csv(index=False), "findings.csv",
+    from excel_export import review_workbook
+    st.caption("The Excel file holds this list plus the original sheets, with every flagged row marked in yellow "
+               "and the problem written next to it.")
+    st.download_button("Download the review (Excel)", review_workbook(review), "plan_auditor_review.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                        icon=":material/download:", on_click="ignore", key="export_findings")
 
 if uploaded:

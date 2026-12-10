@@ -129,6 +129,7 @@ def build_review(label, budget_raw, subtotals_raw, assumptions, history, public,
         "accounts": accounts, "company_gap": float(company.mean()) if len(company) else 0.0,
         "assumptions": compared, "assumptions_checked": public is not None, "public_sources": sources, "public_details": details,
         "budget_lines": len(budget), "history_months": int(history.month.nunique()),
+        "tables": {"budget": budget_raw, "subtotals": subtotals_raw, "assumptions": assumptions},
     }
 
 
@@ -216,14 +217,6 @@ def example_ai_memo():
     """The AI memo for the example, written once by make_example_memo.py. None if it was never made."""
     from ai_memo import load
     return load(DATA / "example_memo.json")
-
-
-def memo_as_text(review, paragraphs, footer):
-    lines = [f"Review memo: {review['label']}", ""]
-    for text, sources in paragraphs:
-        lines += [text, "Source: " + "; ".join(sources), ""]
-    lines.append(footer)
-    return "\n".join(lines)
 
 
 # ---------- the two custom blocks (no native element shows a headline number over a split bar) ----------
