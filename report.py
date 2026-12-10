@@ -23,13 +23,6 @@ COLOR_ON_NAVY = {"File errors": "#338CED", "Past forecasts": "#E76624", "Assumpt
 NAVY, NAVY_CARD, ON_NAVY_SOFT, ON_NAVY_MUTED = "#0B1B36", "#142A4E", "#DCE4F0", "#B8C4D9"
 MUTED, RULE = "#5B6472", "#E5E7EB"
 
-SHEETS = {
-    "Budget": ["department", "cost_center", "account", "type", "paid_in", "month", "amount_usd"],
-    "Subtotals": ["department", "month", "stated_total_costs_usd"],
-    "Assumptions": ["assumption", "plan_value", "unit"],
-}
-HISTORY_COLUMNS = ["department", "account", "type", "month", "forecast_usd", "actual_usd"]
-PUBLIC_COLUMNS = ["assumption", "public_value"]
 
 
 # ---------- small helpers ----------
@@ -61,60 +54,43 @@ def plural(n, one, many):
 
 # ---------- reading files ----------
 
-def _months(column):
-    """Months as text like 2027-03, whether the spreadsheet holds text or dates."""
-    if pd.api.types.is_datetime64_any_dtype(column):
-        return column.dt.strftime("%Y-%m")
-    return column.astype(str).str.strip().str[:7]
+def read_upload(files, overrides=None, plan_year=None):
+    """Read a visitor's files, whatever their layout. Nothing is written to disk.
 
-
-def _need(table, columns, name):
-    missing = [c for c in columns if c not in table.columns]
-    if missing:
-        raise ValueError(f"The {name} is missing the column{'s' if len(missing) > 1 else ''}: {', '.join(missing)}.")
-
-
-def read_upload(budget_file, history_file, public_file=None):
-    """Read a visitor's files into the same tables the example uses. Nothing is written to disk."""
-    try:
-        book = pd.read_excel(budget_file, sheet_name=None)
-    except Exception as error:
-        raise ValueError("The budget file could not be opened as an Excel workbook.") from error
-    for sheet, columns in SHEETS.items():
-        if sheet not in book:
-            raise ValueError(f"The budget file has no sheet named '{sheet}'.")
-        _need(book[sheet], columns, f"sheet '{sheet}'")
-    try:
-        history = pd.read_excel(history_file, sheet_name=0)
-    except Exception as error:
-        raise ValueError("The history file could not be opened as an Excel workbook.") from error
-    _need(history, HISTORY_COLUMNS, "history file")
-    public = None
-    if public_file is not None:
+    files      the uploaded files (one or several workbooks or CSVs)
+    overrides  a reading plan corrected on screen, or None to guess
+    Returns (tables, plan, sheets): tables = (budget, subtotals, assumptions, history, public, notes).
+    """
+    import reader
+    sheets = {}
+    for file in files:
         try:
-            public = pd.read_csv(public_file)
+            book = reader.read_workbook(file)
         except Exception as error:
-            raise ValueError("The public figures file could not be read as a CSV file.") from error
-        _need(public, PUBLIC_COLUMNS, "public figures file")
-
-    budget, subtotals = book["Budget"], book["Subtotals"]
-    budget["month"], subtotals["month"], history["month"] = (
-        _months(budget["month"]), _months(subtotals["month"]), _months(history["month"]))
-    for column in ("forecast_usd", "actual_usd"):
-        history[column] = pd.to_numeric(history[column], errors="coerce")
-    history = history.dropna(subset=["forecast_usd", "actual_usd"])
-    return budget, subtotals, book["Assumptions"], history, public
+            raise ValueError(f"'{getattr(file, 'name', 'The file')}' could not be opened as an Excel or CSV file.") from error
+        for name, table in book.items():
+            key = name if name not in sheets else f"{name} ({getattr(file, 'name', '')})"
+            sheets[key] = table
+    if not sheets:
+        raise ValueError("The files have no sheet with data in it.")
+    plan = overrides or reader.plan_reading(sheets)
+    return reader.build_tables(sheets, plan, plan_year), plan, sheets
 
 
 # ---------- the review ----------
 
-def build_review(label, budget_raw, subtotals_raw, assumptions, history, public, example):
+def build_review(label, budget_raw, subtotals_raw, assumptions, history, public, example, notes=()):
     """Run the three checks and keep everything the review screen needs."""
     budget, subtotals = checks.prepare(budget_raw, subtotals_raw)
-    accounts, company = checks.judge_history(history)
-    found = checks.check_file(budget, subtotals) + checks.check_history(history, budget)
+    if len(history):
+        accounts, company = checks.judge_history(history)
+        found = checks.check_file(budget, subtotals) + checks.check_history(history, budget)
+    else:
+        accounts = pd.DataFrame(columns=["department", "account", "type", "months", "own_gap", "same_side", "flagged"])
+        company = pd.Series(dtype=float)
+        found = checks.check_file(budget, subtotals)
     compared = []
-    if public is not None:
+    if public is not None and len(assumptions):
         compared = checks.compare_assumptions(assumptions, public, budget)
         found += checks.check_assumptions(assumptions, public, budget)
     findings = checks.as_table(found).sort_values("amount_usd", ascending=False, na_position="last")
@@ -127,9 +103,48 @@ def build_review(label, budget_raw, subtotals_raw, assumptions, history, public,
         "label": label, "example": example,
         "findings": findings.reset_index(drop=True),
         "accounts": accounts, "company_gap": float(company.mean()) if len(company) else 0.0,
-        "assumptions": compared, "assumptions_checked": public is not None, "public_sources": sources, "public_details": details,
-        "budget_lines": len(budget), "history_months": int(history.month.nunique()),
+        "assumptions": compared, "assumptions_checked": public is not None and len(assumptions) > 0,
+        "public_sources": sources, "public_details": details, "notes": list(notes),
+        "budget_lines": len(budget), "history_months": int(history.month.nunique()) if len(history) else 0,
+        "plan_vs_spent": plan_vs_spent(budget, history),
         "tables": {"budget": budget_raw, "subtotals": subtotals_raw, "assumptions": assumptions},
+    }
+
+
+def _span_label(months):
+    """'2026' when the months are one calendar year, otherwise 'Feb 2026 – Jan 2027'."""
+    first, last = pd.Timestamp(months[0] + "-01"), pd.Timestamp(months[-1] + "-01")
+    if first.month == 1 and last.month == 12 and first.year == last.year:
+        return str(first.year)
+    return f"{first:%b %Y} – {last:%b %Y}"
+
+
+def plan_vs_spent(budget, history):
+    """What the plan asks for next to what was really spent, per account.
+
+    Returns {"table": DataFrame indexed by (department, account) with plan, last, prior, pct_vs_last;
+             "plan_label", "last_label", "prior_label"} or None without 12 months of history.
+    """
+    months = sorted(history.month.unique()) if len(history) else []
+    if len(months) < 12:
+        return None
+    plan = budget.drop_duplicates(checks.LINE).groupby(["department", "account"]).amount.sum().rename("plan")
+    last_months, prior_months = months[-12:], months[-24:-12]
+    last = history[history.month.isin(last_months)].groupby(["department", "account"]).actual_usd.sum().rename("last")
+    table = pd.concat([plan, last], axis=1, join="inner")
+    table = table[table["last"].abs() > 0]
+    if prior_months and len(prior_months) == 12:
+        prior = history[history.month.isin(prior_months)].groupby(["department", "account"]).actual_usd.sum()
+        table["prior"] = prior.reindex(table.index)
+    else:
+        table["prior"] = float("nan")
+    table["pct_vs_last"] = table["plan"] / table["last"] - 1
+    plan_years = sorted(budget.month.str[:4].unique())
+    return {
+        "table": table,
+        "plan_label": f"Plan {plan_years[-1]}" if len(plan_years) == 1 else f"Plan {plan_years[0]}–{plan_years[-1]}",
+        "last_label": f"Spent {_span_label(last_months)}",
+        "prior_label": f"Spent {_span_label(prior_months)}" if len(prior_months) == 12 else None,
     }
 
 
@@ -162,12 +177,24 @@ def describe(finding, review):
         a = review["accounts"]
         a = a[(a.department == department) & (a.account == account)].iloc[0]
         side = "Above" if a.own_gap > 0 else "Below"
-        return (f"{department} · {account}",
-                f"{side} forecast by {abs(a.own_gap):.0%} on average, {a.same_side} of {a.months} months")
+        detail = f"{side} forecast by {abs(a.own_gap):.0%} on average, {a.same_side} of {a.months} months"
+        detail += plan_vs_spent_phrase(review, department, account)
+        return f"{department} · {account}", detail
     if finding.kind == "assumption":
         row = next(r for r in review["assumptions"] if r["assumption"] == finding.key)
         return finding.key, f"Plan {row['plan_value']:g}, public figure {row['public_value']:g}"
     return finding.problem, f"{finding.key} · {finding.where}"
+
+
+def plan_vs_spent_phrase(review, department, account):
+    """' · plan 2027 asks 11% less than was spent in 2026', or '' when there is no history to compare."""
+    pvs = review.get("plan_vs_spent")
+    if not pvs or (department, account) not in pvs["table"].index:
+        return ""
+    row = pvs["table"].loc[(department, account)]
+    more_or_less = "more" if row.pct_vs_last >= 0 else "less"
+    spent_in = pvs["last_label"].lower().replace("spent ", "was spent in ")
+    return f" · {pvs['plan_label'].lower()} asks {abs(row.pct_vs_last):.0%} {more_or_less} than {spent_in}"
 
 
 def tile_notes(review):

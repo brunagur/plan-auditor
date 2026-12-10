@@ -1,0 +1,308 @@
+"""Read budget files that were not made for Plan Auditor.
+
+Other companies' spreadsheets name things differently and lay them out differently. This module
+guesses what each sheet and column is, turns a wide layout (one column per month) into the long one
+the checks use, fills in what is missing with a sensible default, and says what it could not find.
+
+Nothing here calls an AI: it is name matching and a few rules, so a wrong guess can be corrected
+by the person on screen before the checks run.
+"""
+import re
+from datetime import datetime
+
+import pandas as pd
+
+# What each role may be called. Matching ignores case, spaces and punctuation.
+SYNONYMS = {
+    "department": ["department", "dept", "division", "business unit", "bu", "function", "area", "segment"],
+    "cost_center": ["cost center", "cost centre", "costcenter", "cc", "center", "centre", "team", "unit",
+                    "profit center", "location", "site", "region"],
+    "account": ["account", "acct", "gl account", "gl", "line item", "line", "category", "expense", "expense type",
+                "item", "description", "nature", "subaccount"],
+    "type": ["type", "kind", "cost or revenue", "p&l line", "pl line", "class"],
+    "paid_in": ["paid in", "currency", "ccy", "cur", "curr", "fx"],
+    "month": ["month", "period", "date", "mth", "fiscal period", "yyyymm"],
+    "amount": ["amount usd", "amount", "usd", "value", "budget", "plan", "planned", "fy", "total", "sum", "cost",
+               "spend", "amount in usd", "budget usd", "plan usd"],
+    "forecast": ["forecast usd", "forecast", "fcst", "budget", "plan", "planned", "expected", "estimate"],
+    "actual": ["actual usd", "actual", "actuals", "real", "spent", "spend", "realized", "realised", "ytd actual"],
+    "stated_total": ["stated total costs usd", "stated total", "subtotal", "total costs", "total", "department total",
+                     "total usd", "sum"],
+    "assumption": ["assumption", "parameter", "driver", "name", "item", "variable", "indicator"],
+    "plan_value": ["plan value", "plan", "value", "rate", "assumed", "budget value", "planned"],
+    "unit": ["unit", "units", "measure", "uom"],
+    "public_value": ["public value", "public", "published", "official", "benchmark", "reference", "market",
+                     "actual", "latest"],
+    "source": ["source", "from", "publisher"],
+}
+ROLES_BY_SHEET = {
+    "budget": ["department", "cost_center", "account", "type", "paid_in", "month", "amount"],
+    "history": ["department", "account", "type", "month", "forecast", "actual"],
+    "subtotals": ["department", "month", "stated_total"],
+    "assumptions": ["assumption", "plan_value", "unit"],
+    "public": ["assumption", "public_value", "unit", "source"],
+}
+NEEDED = {"budget": ["account", "amount"], "history": ["account", "forecast", "actual"],
+          "subtotals": ["department", "month", "stated_total"], "assumptions": ["assumption", "plan_value"],
+          "public": ["assumption", "public_value"]}
+MONTH_NAMES = {m.lower(): i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
+REVENUE_WORDS = ("revenue", "sales", "income", "turnover", "rebate")
+
+
+def _norm(name):
+    return re.sub(r"[^a-z0-9&]+", " ", str(name).lower()).strip()
+
+
+def parse_month(value, default_year=None):
+    """'2027-03', 'Mar-27', 'March 2027', 202703, a date, or 'Mar' with a default year -> '2027-03'."""
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return None
+    if isinstance(value, (datetime, pd.Timestamp)):
+        return f"{value.year}-{value.month:02d}"
+    text = str(value).strip()
+    m = re.fullmatch(r"(\d{4})[-/. ]?(\d{1,2})(?:[-/. ]?\d{1,2})?", text)
+    if m and 1 <= int(m.group(2)) <= 12:
+        return f"{int(m.group(1))}-{int(m.group(2)):02d}"
+    m = re.fullmatch(r"(\d{1,2})[-/. ](\d{4})", text)
+    if m and 1 <= int(m.group(1)) <= 12:
+        return f"{int(m.group(2))}-{int(m.group(1)):02d}"
+    m = re.fullmatch(r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})", text)  # 01/03/2027 or 03/01/2027: take the month
+    if m:
+        day, month = int(m.group(1)), int(m.group(2))
+        if month > 12 and day <= 12:
+            day, month = month, day
+        if 1 <= month <= 12:
+            return f"{int(m.group(3))}-{month:02d}"
+    m = re.fullmatch(r"([a-z]{3})[a-z]*[-/. ']*(\d{2}|\d{4})?", text.lower())
+    if m and m.group(1) in MONTH_NAMES:
+        year = m.group(2)
+        if year is None:
+            if default_year is None:
+                return None
+            year = default_year
+        year = int(year)
+        year = year + 2000 if year < 100 else year
+        return f"{year}-{MONTH_NAMES[m.group(1)]:02d}"
+    return None
+
+
+def guess_columns(columns, roles):
+    """Guess which column plays which role, by name. Returns {role: column} for the roles it found."""
+    normalized = {c: _norm(c) for c in columns}
+    found, taken = {}, set()
+    for role in roles:
+        best = None
+        for column, name in normalized.items():
+            if column in taken:
+                continue
+            for synonym in SYNONYMS[role]:
+                if name == synonym or name.replace(" ", "") == synonym.replace(" ", ""):
+                    best = column
+                    break
+                if best is None and re.search(rf"\b{re.escape(synonym)}\b", name):
+                    best = column
+            if best == column and name == normalized[best]:
+                break
+        if best is not None:
+            found[role], taken = best, taken | {best}
+    return found
+
+
+def month_columns(columns):
+    """The columns whose header is a month, with the month each one means."""
+    months = {c: parse_month(c) for c in columns}
+    months = {c: m for c, m in months.items() if m}
+    if len(months) < 3:
+        bare = {c: _norm(c) for c in columns}
+        bare = {c: n for c, n in bare.items() if n in MONTH_NAMES}
+        if len(bare) >= 3:
+            return {c: f"{{year}}-{MONTH_NAMES[n]:02d}" for c, n in bare.items()}
+        return {}
+    return months
+
+
+def is_wide(table):
+    return len(month_columns(table.columns)) >= 3
+
+
+def to_long(table, value_name, year=None):
+    """One column per month -> one row per month."""
+    months = month_columns(table.columns)
+    id_columns = [c for c in table.columns if c not in months]
+    long = table.melt(id_vars=id_columns, value_vars=list(months), var_name="month", value_name=value_name)
+    long["month"] = long["month"].map(lambda c: months[c].replace("{year}", str(year or datetime.now().year + 1)))
+    return long
+
+
+def classify_sheet(table):
+    """What a sheet most likely is, from its columns: budget, history, subtotals, assumptions, public or None."""
+    roles = {kind: guess_columns(table.columns, ROLES_BY_SHEET[kind]) for kind in ROLES_BY_SHEET}
+    wide = is_wide(table)
+    if "forecast" in roles["history"] and "actual" in roles["history"]:
+        return "history"
+    if "public_value" in roles["public"] and "assumption" in roles["public"] and not wide:
+        return "public"
+    if "assumption" in roles["assumptions"] and "plan_value" in roles["assumptions"] and len(table) <= 40 \
+            and not wide and "account" not in roles["budget"]:
+        return "assumptions"
+    if "stated_total" in roles["subtotals"] and "account" not in roles["budget"] and not wide \
+            and ("department" in roles["subtotals"] and "month" in roles["subtotals"]):
+        return "subtotals"
+    if ("account" in roles["budget"] or "department" in roles["budget"]) and (wide or "amount" in roles["budget"]):
+        return "budget"
+    return None
+
+
+def read_workbook(file):
+    """Every sheet of an Excel or CSV file, as {name: table}, with blank rows and columns dropped."""
+    name = getattr(file, "name", str(file)).lower()
+    if name.endswith(".csv"):
+        sheets = {"Sheet1": pd.read_csv(file)}
+    else:
+        sheets = pd.read_excel(file, sheet_name=None)
+    out = {}
+    for sheet, table in sheets.items():
+        table = table.dropna(how="all").dropna(axis=1, how="all")
+        table.columns = [str(c).strip() for c in table.columns]
+        if len(table) and len(table.columns) >= 2:
+            out[sheet] = table
+    return out
+
+
+def plan_reading(sheets):
+    """Decide what to do with each sheet. Returns a dict the screen can show and the person can correct:
+
+    {"budget": {"sheet": name, "wide": bool, "columns": {role: column}}, "history": {...} or None, ...}
+    """
+    plan = {kind: None for kind in ROLES_BY_SHEET}
+    for name, table in sheets.items():
+        kind = classify_sheet(table)
+        if kind and plan[kind] is None:
+            roles = ROLES_BY_SHEET[kind]
+            plan[kind] = {"sheet": name, "wide": kind in ("budget", "history") and is_wide(table),
+                          "columns": guess_columns(table.columns, roles)}
+    return plan
+
+
+def _value_type(account):
+    return "Revenue" if any(w in str(account).lower() for w in REVENUE_WORDS) else "Cost"
+
+
+def build_tables(sheets, plan, plan_year=None):
+    """Turn the sheets into the five tables the checks use, following the plan.
+
+    Returns (budget, subtotals, assumptions, history, public, notes). Missing optional parts come back
+    empty or None, and notes says what was skipped and why.
+    """
+    notes = []
+
+    def take(kind):
+        p = plan.get(kind)
+        if not p or p.get("sheet") not in sheets:
+            return None, None
+        table = sheets[p["sheet"]].copy()
+        cols = dict(p.get("columns", {}))
+        if p.get("wide"):
+            value = "amount" if kind == "budget" else "actual"
+            table = to_long(table, value, plan_year)
+            cols["month"], cols[value] = "month", value
+        return table, cols
+
+    # Budget
+    table, cols = take("budget")
+    if table is None:
+        raise ValueError("No sheet looks like a budget. The budget needs at least an account (or department), "
+                         "a month and an amount, or one column per month.")
+    missing = [r for r in NEEDED["budget"] if r not in cols] + (["month"] if "month" not in cols else [])
+    if missing:
+        raise ValueError(f"In the budget sheet, no column was recognised as: {', '.join(missing)}.")
+    budget = pd.DataFrame({
+        "department": table[cols["department"]] if "department" in cols else table[cols["account"]],
+        "cost_center": table[cols["cost_center"]] if "cost_center" in cols else "All",
+        "account": table[cols["account"]] if "account" in cols else table[cols["department"]],
+        "type": table[cols["type"]] if "type" in cols else table[cols.get("account", cols["department"])].map(_value_type),
+        "paid_in": table[cols["paid_in"]] if "paid_in" in cols else "USD",
+        "month": table[cols["month"]].map(parse_month),
+        "amount_usd": table[cols["amount"]],
+    })
+    budget["type"] = budget["type"].astype(str).str.strip().str.capitalize().where(
+        lambda t: t.isin(["Cost", "Revenue"]), budget["account"].map(_value_type))
+    budget["paid_in"] = budget["paid_in"].astype(str).str.upper().str.strip()
+    for column in ("department", "cost_center", "account"):
+        budget[column] = budget[column].astype(str).str.strip()
+    budget = budget[budget.month.notna()].reset_index(drop=True)
+    if budget.empty:
+        raise ValueError("The months in the budget could not be read. Use 2027-03, Mar-27 or March 2027.")
+    if "department" not in cols:
+        notes.append("No department column: each account is treated as its own department.")
+    if "cost_center" not in cols:
+        notes.append("No cost center column: duplicates are judged by department, account and month.")
+    if "paid_in" not in cols:
+        notes.append("No currency column: every line is taken as paid in dollars, so a different exchange "
+                     "rate would not change the plan.")
+
+    # Subtotals
+    table, cols = take("subtotals")
+    if table is None:
+        subtotals = pd.DataFrame(columns=["department", "month", "stated_total_costs_usd"])
+        notes.append("No subtotals sheet: the check that re-adds department totals was skipped.")
+    else:
+        subtotals = pd.DataFrame({"department": table[cols["department"]].astype(str).str.strip(),
+                                  "month": table[cols["month"]].map(parse_month),
+                                  "stated_total_costs_usd": pd.to_numeric(table[cols["stated_total"]], errors="coerce")})
+        subtotals = subtotals.dropna().reset_index(drop=True)
+
+    # Assumptions and public figures
+    table, cols = take("assumptions")
+    if table is None:
+        assumptions = pd.DataFrame(columns=["assumption", "plan_value", "unit"])
+    else:
+        assumptions = pd.DataFrame({"assumption": table[cols["assumption"]].astype(str).str.strip(),
+                                    "plan_value": pd.to_numeric(table[cols["plan_value"]], errors="coerce"),
+                                    "unit": table[cols["unit"]].astype(str).str.strip() if "unit" in cols else ""})
+        assumptions = assumptions.dropna(subset=["plan_value"]).reset_index(drop=True)
+    table, cols = take("public")
+    public = None
+    if table is not None and len(assumptions):
+        public = pd.DataFrame({"assumption": table[cols["assumption"]].astype(str).str.strip(),
+                               "public_value": pd.to_numeric(table[cols["public_value"]], errors="coerce")})
+        for extra in ("source", "as_of", "link"):
+            if extra in table.columns:
+                public[extra] = table[extra]
+            elif extra in cols:
+                public[extra] = table[cols[extra]]
+        public = public.dropna(subset=["public_value"]).reset_index(drop=True)
+        if not assumptions.unit.astype(str).str.strip().any():
+            notes.append("The assumptions have no unit: all are compared as yearly rates (half a point tolerance).")
+    elif table is None and len(assumptions):
+        notes.append("No public figures were given: the assumptions were listed but not compared.")
+    elif table is not None:
+        notes.append("Public figures were given but no assumptions sheet was found in the budget.")
+    else:
+        notes.append("No assumptions sheet: the assumptions check was skipped.")
+
+    # History
+    table, cols = take("history")
+    if table is None:
+        history = pd.DataFrame(columns=["department", "account", "type", "month", "forecast_usd", "actual_usd"])
+        notes.append("No history of forecast and actual: the past forecasts check was skipped.")
+    else:
+        if "month" not in cols:
+            raise ValueError("In the history sheet, no column was recognised as the month.")
+        history = pd.DataFrame({
+            "department": table[cols["department"]] if "department" in cols else table[cols["account"]],
+            "account": table[cols["account"]],
+            "type": table[cols["type"]] if "type" in cols else table[cols["account"]].map(_value_type),
+            "month": table[cols["month"]].map(parse_month),
+            "forecast_usd": pd.to_numeric(table[cols["forecast"]], errors="coerce"),
+            "actual_usd": pd.to_numeric(table[cols["actual"]], errors="coerce"),
+        })
+        for column in ("department", "account"):
+            history[column] = history[column].astype(str).str.strip()
+        history = history.dropna(subset=["month", "forecast_usd", "actual_usd"])
+        history = history.groupby(["department", "account", "type", "month"], as_index=False)[
+            ["forecast_usd", "actual_usd"]].sum()
+        if history.month.nunique() < 12:
+            notes.append(f"Only {history.month.nunique()} months of history: an account needs 12 to be judged.")
+    return budget, subtotals, assumptions, history, public, notes

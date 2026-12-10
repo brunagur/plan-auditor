@@ -2,6 +2,7 @@
 import pandas as pd
 import streamlit as st
 
+import reader
 import report
 
 REVIEW_PAGE = "app_pages/review.py"
@@ -27,9 +28,64 @@ with st.container(horizontal=True, vertical_alignment="center"):
     st.caption(f"An invented company: {example['budget_lines']:,} budget lines and "
                f"{example['history_months']} months of history. Preview build.")
 
+PART_NAMES = {"budget": "Budget", "history": "History: forecast and actual", "subtotals": "Department subtotals",
+              "assumptions": "Assumptions", "public": "Public figures"}
+ROLE_NAMES = {"department": "Department", "cost_center": "Cost center", "account": "Account",
+              "type": "Cost or revenue", "paid_in": "Currency", "month": "Month", "amount": "Amount",
+              "forecast": "Forecast", "actual": "Actual", "stated_total": "Stated total",
+              "assumption": "Assumption", "plan_value": "Plan value", "unit": "Unit",
+              "public_value": "Public value", "source": "Source"}
+NOT_HERE = "Not in these files"
+NO_COLUMN = "—"
+
+
+@st.cache_data(show_spinner=False)
+def read_sheets(name, data):
+    """The sheets of one uploaded file, cached on its bytes so a rerun does not read it again."""
+    import io
+    file = io.BytesIO(data)
+    file.name = name
+    return reader.read_workbook(file)
+
+
+def plan_from_widgets(sheets, guess, batch):
+    """The reading plan, as corrected on screen; falls back to the guess for anything not touched."""
+    plan = {}
+    for kind in reader.ROLES_BY_SHEET:
+        sheet = st.session_state.get(f"{batch}:{kind}:sheet", (guess[kind] or {}).get("sheet", NOT_HERE))
+        if sheet == NOT_HERE or sheet not in sheets:
+            plan[kind] = None
+            continue
+        guessed = guess[kind] if guess[kind] and guess[kind]["sheet"] == sheet else \
+            {"sheet": sheet, "wide": kind in ("budget", "history") and reader.is_wide(sheets[sheet]),
+             "columns": reader.guess_columns(sheets[sheet].columns, reader.ROLES_BY_SHEET[kind])}
+        columns = {}
+        for role in reader.ROLES_BY_SHEET[kind]:
+            column = st.session_state.get(f"{batch}:{kind}:{role}", guessed["columns"].get(role, NO_COLUMN))
+            if column != NO_COLUMN and column in sheets[sheet].columns:
+                columns[role] = column
+        wide = st.session_state.get(f"{batch}:{kind}:wide", guessed["wide"])
+        plan[kind] = {"sheet": sheet, "wide": wide, "columns": columns}
+    return plan
+
+
+def reading_summary(plan):
+    rows = []
+    for kind, name in PART_NAMES.items():
+        p = plan[kind]
+        if not p:
+            rows.append((name, NOT_HERE, "Skipped" if kind != "budget" else "Needed"))
+            continue
+        layout = " · one column per month" if p["wide"] else ""
+        found = ", ".join(f"{ROLE_NAMES[r]} ← {c}" for r, c in p["columns"].items())
+        rows.append((name, p["sheet"] + layout, found or "No column recognised"))
+    return pd.DataFrame(rows, columns=["Part", "Sheet", "Columns recognised"])
+
+
 with st.expander("Check your own files", icon=":material/upload_file:"):
-    st.markdown("Your files need the same layout as the example files below. "
-                "They are checked in memory and are not stored.")
+    st.markdown("Any layout works: Excel or CSV, one row per month or one column per month, your own column "
+                "names. The budget is the only part that is needed; history, subtotals, assumptions and "
+                "public figures each switch on a check. Files are read in memory and never stored.")
     with st.container(horizontal=True):
         st.download_button("Example budget", example_file("budget_fy2027.xlsx"), "budget_fy2027.xlsx",
                            icon=":material/download:", on_click="ignore", key="get_budget")
@@ -38,43 +94,76 @@ with st.expander("Check your own files", icon=":material/upload_file:"):
         st.download_button("Example public figures", example_file("public_figures.csv"),
                            "public_figures.csv", icon=":material/download:", on_click="ignore",
                            key="get_public")
-    with st.form("upload", border=False):
-        budget_col, history_col, public_col = st.columns(3)
-        budget_file = budget_col.file_uploader(
-            "Budget workbook", type="xlsx", key="budget_file",
-            help="An Excel file with three sheets: Budget, Subtotals and Assumptions.")
-        history_file = history_col.file_uploader(
-            "History workbook", type="xlsx", key="history_file",
-            help="An Excel file with forecast and actual by department, account and month.")
-        public_file = public_col.file_uploader(
-            "Public figures (optional)", type="csv", key="public_file",
-            help="A CSV file with the columns assumption and public_value. "
-                 "Without it, the assumptions check is skipped.")
-        submitted = st.form_submit_button("Check my files", type="primary", key="check_files")
-    if submitted:
-        if budget_file is None or history_file is None:
-            st.error("Add the budget workbook and the history workbook first.")
-        else:
+    files = st.file_uploader("Your files", type=["xlsx", "xlsm", "xls", "csv"], accept_multiple_files=True,
+                             key="own_files", help="One or several files. Sheets can have any name.")
+    if files:
+        batch = str(hash(tuple((f.name, f.size) for f in files)))
+        sheets, broken = {}, []
+        for file in files:
             try:
-                tables = report.read_upload(budget_file, history_file, public_file)
-                review = report.build_review(budget_file.name, *tables, example=False)
-            except ValueError as problem:
-                st.error(str(problem))
+                book = read_sheets(file.name, file.getvalue())
             except Exception:
-                st.error("The files were opened, but the checks could not run on them. "
-                         "Compare their layout with the example files.")
-            else:
-                st.session_state["upload_review"] = review
-                st.session_state.pop("upload_ai_memo", None)  # a memo of the previous files
-                st.session_state["source"] = "upload"
-                st.switch_page(REVIEW_PAGE)
+                broken.append(file.name)
+                continue
+            for name, table in book.items():
+                sheets[name if name not in sheets else f"{name} ({file.name})"] = table
+        for name in broken:
+            st.error(f"'{name}' could not be opened as an Excel or CSV file.")
+        if sheets:
+            guess = reader.plan_reading(sheets)
+            plan = plan_from_widgets(sheets, guess, batch)
+            st.markdown("**How your files were read**")
+            st.table(reading_summary(plan), hide_index=True, alt="Which sheet and columns were taken for each part")
+            if st.toggle("Correct the reading", key=f"{batch}:correct",
+                         help="Pick the sheet and the columns yourself if a guess is wrong."):
+                sheet_names = [NOT_HERE] + list(sheets)
+                for kind in reader.ROLES_BY_SHEET:
+                    with st.container(border=True):
+                        current = plan[kind]["sheet"] if plan[kind] else NOT_HERE
+                        sheet = st.selectbox(PART_NAMES[kind], sheet_names, index=sheet_names.index(current),
+                                             key=f"{batch}:{kind}:sheet")
+                        if sheet != NOT_HERE:
+                            columns = [NO_COLUMN] + list(sheets[sheet].columns)
+                            chosen = plan[kind]["columns"] if plan[kind] and plan[kind]["sheet"] == sheet else {}
+                            roles = reader.ROLES_BY_SHEET[kind]
+                            wide = False
+                            if kind in ("budget", "history"):
+                                wide = st.checkbox("One column per month", key=f"{batch}:{kind}:wide",
+                                                   value=plan[kind]["wide"] if plan[kind] else False)
+                            for column, role in zip(st.columns(len(roles)), roles):
+                                if wide and role in ("month", "amount", "actual"):
+                                    continue
+                                value = chosen.get(role, NO_COLUMN)
+                                column.selectbox(ROLE_NAMES[role], columns,
+                                                 index=columns.index(value) if value in columns else 0,
+                                                 key=f"{batch}:{kind}:{role}")
+                plan = plan_from_widgets(sheets, guess, batch)
+            plan_year = None
+            if any(p and p["wide"] for p in plan.values()):
+                plan_year = st.number_input("Year of the plan, for month headers without a year", 2000, 2100,
+                                            pd.Timestamp.today().year + 1, key=f"{batch}:year")
+            if st.button("Run the checks", type="primary", icon=":material/play_arrow:", key="check_files"):
+                try:
+                    tables = reader.build_tables(sheets, plan, plan_year)
+                    label = files[0].name if len(files) == 1 else f"{len(files)} files"
+                    review = report.build_review(label, *tables[:5], example=False, notes=tables[5])
+                except ValueError as problem:
+                    st.error(str(problem))
+                except Exception:
+                    st.error("The files were opened, but the checks could not run on them. "
+                             "Use 'Correct the reading' above to point at the right sheet and columns.")
+                else:
+                    st.session_state["upload_review"] = review
+                    st.session_state.pop("upload_ai_memo", None)  # a memo of the previous files
+                    st.session_state["source"] = "upload"
+                    st.switch_page(REVIEW_PAGE)
 
 st.space("small")
 st.subheader("How it works", anchor=False)
 st.caption("Four steps. The first and the last are yours.")
 STEPS = [
-    ("gray", "person", "You", "Step 1", "You upload two Excel files",
-     "The budget, and what was really spent in the last 24 months."),
+    ("gray", "person", "You", "Step 1", "You upload your files",
+     "The budget, in any layout. Add what was really spent in the last 24 months to compare."),
     ("blue", "bolt", "Automatic", "Step 2", "The computer checks every line, three ways",
      "With fixed formulas, like a spreadsheet. Nothing is guessed."),
     ("blue", "bolt", "Automatic", "Step 3", "AI writes the results in plain words",

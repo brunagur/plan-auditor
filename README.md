@@ -11,7 +11,7 @@ Plan Auditor reads every line of an annual budget, checks it three ways, and sho
 | Check | What it finds |
 |---|---|
 | **1 · File errors** | Lines counted twice, subtotals that don't add up, flipped signs, amounts about ten times too large, blank or text cells, missing months |
-| **2 · Past forecasts** | Accounts whose actual spending keeps landing on the same side of the forecast, after removing what moved the whole company that month (prices, the exchange rate, demand) |
+| **2 · Past forecasts** | Accounts whose actual spending keeps landing on the same side of the forecast, after removing what moved the whole company that month (prices, the exchange rate, demand). For each one, the chart shows what next year's plan asks for next to what was really spent last year |
 | **3 · Assumptions** | The exchange rate, wage growth, inflation and interest rate in the plan, next to the latest figures published by the Bank of Israel and the Central Bureau of Statistics, with the effect in dollars |
 
 ## How well it works
@@ -34,6 +34,10 @@ The simple rule "same side of the forecast in 10 of the last 12 months" caught f
 
 A review of a plan this size (1,730 lines, 24 months of history) takes an analyst about two days by hand; that is a working estimate, not a measurement. The checks run in under a second. For context, FP&A teams report spending 46% of their time collecting and validating data ([FP&A Trends Survey 2025](https://fpa-trends.com/sites/default/files/docs/FPA-Trends-Survey-2025-OneStream.pdf)), and people reviewing a spreadsheet find 50% to 80% of the errors planted in it ([Panko](http://panko.shidler.hawaii.edu/SSR/Mypapers/whatknow.htm)).
 
+## Your own files
+
+Any layout works: Excel or CSV, one or several files, sheets with any name, one row per month or one column per month, your own column names (`Dept`, `GL Account`, `Period`, `Actuals`, `Mar-27`...). The app guesses which sheet is the budget, the history, the subtotals, the assumptions and the public figures, shows what it understood, and lets you correct it before the checks run. Only the budget is required: each other part switches on a check, and the review says what was skipped and why. Files are read in memory and never stored.
+
 ## How the AI is kept honest
 
 1. The AI receives a numbered list of facts taken from the results, and nothing else.
@@ -52,7 +56,9 @@ streamlit run streamlit_app.py
 | File | Purpose |
 |---|---|
 | `checks.py` | The three checks, pure calculation |
+| `reader.py` | Reads budgets in any layout: guesses sheets and columns, turns months-as-columns into rows |
 | `report.py`, `app_pages/` | The two screens |
+| `memo_docx.py`, `excel_export.py` | The Word memo and the Excel export with flagged rows marked |
 | `ai_memo.py` | The AI memo and the rules that check it |
 | `make_test_data.py` | Builds the example company and the random test files |
 | `evaluate.py` | The test on 100 unseen files (`python evaluate.py`) |

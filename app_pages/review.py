@@ -19,6 +19,10 @@ if top:
     st.html(top)
 elif findings.empty:
     st.success("The three checks found nothing to flag in these files.", icon=":material/check_circle:")
+if review["notes"]:
+    with st.expander(f"How your files were read: {len(review['notes'])} notes", icon=":material/info:"):
+        for note in review["notes"]:
+            st.markdown(f"- {md(note)}")
 
 
 def item(title, detail, amount=None):
@@ -48,26 +52,25 @@ with forecast_col:
     st.markdown(":orange-badge[Check 2]")
     st.subheader("Past forecasts", anchor=False)
     accounts = review["accounts"]
-    if accounts.empty:
-        st.caption("Not enough history to judge: an account needs at least 12 months.")
-    else:
-        st.caption("How far each account's actual landed from its forecast, on average, after taking out "
-                   "what moved the whole company.")
+    zero_as_plain = "datum.value == 0 ? '0%' : format(datum.value, '+.0%')"
+    y_axis = alt.Y("label:N", sort=None, title=None, axis=alt.Axis(labelLimit=240, labelOverlap=False),
+                   scale=alt.Scale(paddingInner=0.45))
+
+    def gap_chart(flagged_only=False):
+        """Average gap between actual and forecast by account; flagged accounts in orange."""
         flagged = accounts[accounts.flagged]
         rest = accounts[~accounts.flagged]
-        rest = rest.loc[rest.own_gap.abs().sort_values(ascending=False).index].head(max(3, 8 - len(flagged)))
+        rest = rest.loc[rest.own_gap.abs().sort_values(ascending=False).index].head(
+            0 if flagged_only and len(flagged) else max(3, 8 - len(flagged)))
         shown = pd.concat([flagged, rest]).sort_values("own_gap", ascending=False)
         shown["label"] = shown.department + " · " + shown.account
         shown["pattern"] = shown.flagged.map({True: "Keeps missing the same way", False: "No clear pattern"})
-        zero_as_plain = "datum.value == 0 ? '0%' : format(datum.value, '+.0%')"
         chart = (
             alt.Chart(shown)
             .mark_bar(cornerRadius=3)
             .encode(
                 x=alt.X("own_gap:Q", title=None, axis=alt.Axis(labelExpr=zero_as_plain, tickCount=5)),
-                y=alt.Y("label:N", sort=None, title=None,
-                        axis=alt.Axis(labelLimit=240, labelOverlap=False),
-                        scale=alt.Scale(paddingInner=0.45)),
+                y=y_axis,
                 color=alt.Color("pattern:N", legend=None,
                                 scale=alt.Scale(domain=["Keeps missing the same way", "No clear pattern"],
                                                 range=["#F47230", "#C2C2C2"])),
@@ -86,6 +89,49 @@ with forecast_col:
             (f"{others} other accounts show no clear pattern. " if others > 0 else "")
             + f"Company-wide, actuals ran {review['company_gap']:+.1%} against forecast; that part is not "
               f"held against any department.")
+
+    pvs = review.get("plan_vs_spent")
+    flagged_keys = list(accounts[accounts.flagged].set_index(["department", "account"]).index) if len(accounts) else []
+    if accounts.empty:
+        st.caption("Not enough history to judge: an account needs at least 12 months.")
+    elif not flagged_keys:
+        st.caption("No account keeps missing its forecast the same way. The largest average gaps:")
+        gap_chart()
+    else:
+        if pvs and any(key in pvs["table"].index for key in flagged_keys):
+            st.caption(f"{len(flagged_keys)} accounts keep missing their forecast the same way. "
+                       f"What their {pvs['plan_label'].lower()} asks for, next to what was really spent:")
+            table = pvs["table"].loc[[k for k in flagged_keys if k in pvs["table"].index]].reset_index()
+            table["label"] = table.department + " · " + table.account
+            table["text"] = table.pct_vs_last.map(lambda v: f"{v:+.0%}")
+            table["direction"] = (table.pct_vs_last >= 0).map({True: "Asks for more", False: "Asks for less"})
+            table = table.sort_values("pct_vs_last", ascending=False)
+            tooltip = [alt.Tooltip("label:N", title="Account"),
+                       alt.Tooltip("plan:Q", title=pvs["plan_label"], format="$,.0f"),
+                       alt.Tooltip("last:Q", title=pvs["last_label"], format="$,.0f")]
+            if pvs["prior_label"]:
+                tooltip.append(alt.Tooltip("prior:Q", title=pvs["prior_label"], format="$,.0f"))
+            base = alt.Chart(table).encode(
+                x=alt.X("pct_vs_last:Q", title=None, axis=alt.Axis(labelExpr=zero_as_plain, tickCount=5),
+                        scale=alt.Scale(padding=28)),
+                y=y_axis, tooltip=tooltip)
+            bars = base.mark_bar(cornerRadius=3).encode(
+                color=alt.Color("direction:N", legend=None,
+                                scale=alt.Scale(domain=["Asks for more", "Asks for less"],
+                                                range=["#F47230", "#257DE0"])))
+            labels = base.mark_text(fontWeight="bold", dx=alt.expr("datum.pct_vs_last >= 0 ? 6 : -6"),
+                                    align=alt.expr("datum.pct_vs_last >= 0 ? 'left' : 'right'")).encode(text="text:N")
+            st.html(report.chart_key_html([("#F47230", f"Asks for more than {pvs['last_label'].lower()}"),
+                                           ("#257DE0", f"Asks for less than {pvs['last_label'].lower()}")]))
+            st.altair_chart(bars + labels, height=34 * len(table) + 50,
+                            alt=f"{pvs['plan_label']} against {pvs['last_label'].lower()}, per flagged account, "
+                                "in percent")
+            with st.expander("Why these accounts: the gap against their own forecast"):
+                gap_chart(flagged_only=True)
+        else:
+            st.caption("How far each account's actual landed from its forecast, on average, after taking out "
+                       "what moved the whole company.")
+            gap_chart()
 
 with assumption_col:
     st.markdown(":green-badge[Check 3]")
