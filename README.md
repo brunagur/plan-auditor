@@ -30,6 +30,10 @@ The simple rule "same side of the forecast in 10 of the last 12 months" caught f
 
 **Limits:** this is a simulation, not a test on a real company's books. The forecast check rarely catches a steady gap in accounts that are hard to forecast, such as events or repairs (23%). Most false alarms come from one irregular month several times larger than usual.
 
+## Time
+
+A review of a plan this size (1,730 lines, 24 months of history) takes an analyst about two days by hand; that is a working estimate, not a measurement. The checks run in under a second. For context, FP&A teams report spending 46% of their time collecting and validating data ([FP&A Trends Survey 2025](https://fpa-trends.com/sites/default/files/docs/FPA-Trends-Survey-2025-OneStream.pdf)), and people reviewing a spreadsheet find 50% to 80% of the errors planted in it ([Panko](http://panko.shidler.hawaii.edu/SSR/Mypapers/whatknow.htm)).
+
 ## How the AI is kept honest
 
 1. The AI receives a numbered list of facts taken from the results, and nothing else.
