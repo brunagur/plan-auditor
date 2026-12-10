@@ -96,6 +96,24 @@ def read_upload(files, overrides=None, plan_year=None):
     return reader.build_tables(sheets, plan, plan_year), plan, sheets
 
 
+def fill_public_figures(tables):
+    """When the visitor gave assumptions but no public figures, use the saved ones, refreshed from the
+    Bank of Israel if it answers. Returns the tables with the public table and the notes adjusted."""
+    budget, subtotals, assumptions, history, public, notes = tables
+    if public is not None or not len(assumptions):
+        return tables
+    import public_figures
+    public = public_figures.current_table(live=True)
+    notes = [n for n in notes if not n.startswith("No public figures were given")]
+    if public.live.any():
+        notes.append("No public figures were given, so the saved ones were used; the exchange rate and the "
+                     "interest rate were fetched from the Bank of Israel just now.")
+    else:
+        notes.append("No public figures were given, so the saved ones were used (the Bank of Israel service "
+                     "did not answer, so they carry their saved dates).")
+    return budget, subtotals, assumptions, history, public, notes
+
+
 # ---------- the review ----------
 
 def build_review(label, budget_raw, subtotals_raw, assumptions, history, public, example, notes=()):
@@ -117,7 +135,9 @@ def build_review(label, budget_raw, subtotals_raw, assumptions, history, public,
     if public is not None and "source" in public.columns:
         sources = dict(zip(public.assumption, public.source))
         if {"as_of", "link"} <= set(public.columns):
-            details = {r.assumption: (r.source, r.as_of, r.link) for r in public.fillna("").itertuples()}
+            live = public["live"] if "live" in public.columns else pd.Series(False, index=public.index)
+            details = {r.assumption: (f"{r.source} · fetched today" if is_live else r.source, r.as_of, r.link)
+                       for r, is_live in zip(public.fillna("").itertuples(), live)}
     return {
         "label": label, "example": example,
         "findings": findings.reset_index(drop=True),
@@ -323,9 +343,9 @@ def hero_html(review):
                 text-transform:uppercase">Review before approval</div>
     <div role="heading" aria-level="1" style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 20px;
                 font-weight:600;line-height:1.05">
-      <span style="font-size:84px;letter-spacing:-.03em">{e(money(sum(amounts.values())))}</span>
-      <span style="font-size:30px;font-weight:500;color:{ON_NAVY_SOFT};letter-spacing:-.01em">of this plan
-        needs a second look</span>
+      <span style="font-size:clamp(52px,14vw,84px);letter-spacing:-.03em">{e(money(sum(amounts.values())))}</span>
+      <span style="font-size:clamp(22px,6vw,30px);font-weight:500;color:{ON_NAVY_SOFT};letter-spacing:-.01em">of this
+        plan needs a second look</span>
     </div>
     <div style="color:{ON_NAVY_MUTED};font-size:16px;max-width:760px">{review["budget_lines"]:,} lines ·
       {review["history_months"]} months of history · 3 checks · every number from a formula</div>
@@ -394,7 +414,7 @@ def start_hero_html(review):
   <div style="flex:3 1 420px;min-width:0;display:flex;flex-direction:column;gap:16px">
     <div style="font-size:13px;font-weight:600;color:{ON_NAVY_MUTED};letter-spacing:.08em;
                 text-transform:uppercase">Budget review for finance teams</div>
-    <div role="heading" aria-level="1" style="font-size:44px;font-weight:600;line-height:1.1;
+    <div role="heading" aria-level="1" style="font-size:clamp(30px,8vw,44px);font-weight:600;line-height:1.1;
                 letter-spacing:-.02em">A second pair of eyes on your budget, before you approve it</div>
     <div style="color:{ON_NAVY_SOFT};font-size:18px;max-width:620px">Every line checked three ways.
       Where to look first, ranked by money. You decide.</div>

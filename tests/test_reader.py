@@ -1,0 +1,98 @@
+"""The flexible reader: other column names, months as columns, CSV, missing parts, bad files."""
+import io
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import reader  # noqa: E402
+import report  # noqa: E402
+
+
+def _xlsx(frames, names=None):
+    """An in-memory workbook; frames is a DataFrame or a list of them."""
+    frames = frames if isinstance(frames, list) else [frames]
+    names = names or [f"Sheet{i + 1}" for i in range(len(frames))]
+    file = io.BytesIO()
+    with pd.ExcelWriter(file) as writer:
+        for frame, name in zip(frames, names):
+            frame.to_excel(writer, sheet_name=name, index=False)
+    file.seek(0)
+    file.name = "test.xlsx"
+    return file
+
+
+def _csv(frame, name="test.csv"):
+    file = io.BytesIO(frame.to_csv(index=False).encode())
+    file.name = name
+    return file
+
+
+@pytest.fixture(scope="module")
+def example_budget():
+    budget = pd.read_excel(ROOT / "data" / "budget_fy2027.xlsx")
+    budget["amount_usd"] = pd.to_numeric(budget["amount_usd"], errors="coerce")
+    return budget
+
+
+def test_parse_month_accepts_common_spellings():
+    for value in ["2027-03", "Mar-27", "March 2027", "2027 March", "2027-Mar", "03/2027", 202703,
+                  pd.Timestamp("2027-03-15"), "15/03/2027"]:
+        assert reader.parse_month(value) == "2027-03", value
+    assert reader.parse_month("Q1") is None
+    assert reader.parse_month(None) is None
+
+
+def test_example_files_read_the_same_through_the_flexible_reader():
+    files = [open(ROOT / "data" / name, "rb") for name in ("budget_fy2027.xlsx", "history_24m.xlsx", "public_figures.csv")]
+    tables, plan, _sheets = report.read_upload(files)
+    assert {k for k, v in plan.items() if v} == {"budget", "history", "subtotals", "assumptions", "public"}
+    budget, subtotals, assumptions, history, public, notes = tables
+    assert len(budget) == 1730 and len(history) > 0 and public is not None
+    assert notes == []
+
+
+def test_wide_budget_with_other_names_and_csv_history(example_budget):
+    wide = example_budget.pivot_table(index=["department", "account"], columns="month", values="amount_usd",
+                                      aggfunc="sum").reset_index()
+    wide.columns = ["Dept", "Line item"] + [pd.Timestamp(m + "-01").strftime("%b-%y") for m in wide.columns[2:]]
+    history = (pd.read_excel(ROOT / "data" / "history_24m.xlsx")
+               .rename(columns={"department": "Division", "account": "GL Account", "month": "Period",
+                                "forecast_usd": "Forecast", "actual_usd": "Actuals"}).drop(columns="type"))
+    tables, plan, _ = report.read_upload([_xlsx(wide, ["FY27 Plan"]), _csv(history, "history.csv")])
+    assert plan["budget"]["wide"] is True
+    assert plan["budget"]["columns"] == {"department": "Dept", "account": "Line item"}
+    assert plan["history"]["columns"]["actual"] == "Actuals"
+    budget, _, _, history_table, _, notes = tables
+    assert sorted(budget.month.unique())[0] == "2027-01" and budget.month.nunique() == 12
+    assert history_table.month.nunique() == 24
+    assert any("No subtotals sheet" in n for n in notes) and any("No assumptions sheet" in n for n in notes)
+
+
+def test_bare_month_names_take_the_plan_year(example_budget):
+    wide = example_budget.pivot_table(index=["department", "account"], columns="month", values="amount_usd",
+                                      aggfunc="sum").reset_index()
+    wide.columns = ["department", "account"] + [pd.Timestamp(m + "-01").strftime("%b") for m in wide.columns[2:]]
+    tables, _, _ = report.read_upload([_xlsx(wide)], plan_year=2031)
+    assert set(tables[0].month.str[:4]) == {"2031"}
+
+
+def test_budget_only_skips_the_other_checks(example_budget):
+    budget = example_budget.rename(columns={"amount_usd": "Amount", "month": "Month"}).drop(columns=["type", "paid_in"])
+    tables, _, _ = report.read_upload([_xlsx(budget)])
+    review = report.build_review("test", *tables[:5], example=False, notes=tables[5])
+    assert review["history_months"] == 0 and review["accounts"].empty
+    assert review["assumptions_checked"] is False
+    assert any("past forecasts check was skipped" in n for n in review["notes"])
+    assert (review["findings"].check == "File errors").all()
+
+
+def test_unreadable_and_unrecognised_files_fail_with_plain_messages():
+    with pytest.raises(ValueError, match="could not be opened"):
+        report.read_upload([io.BytesIO(b"hello")])
+    with pytest.raises(ValueError, match="No sheet looks like a budget"):
+        report.read_upload([_xlsx(pd.DataFrame({"a": [1, 2], "b": [3, 4]}))])

@@ -1,5 +1,7 @@
 # Plan Auditor
 
+[![tests](https://github.com/brunagur/plan-auditor/actions/workflows/tests.yml/badge.svg)](https://github.com/brunagur/plan-auditor/actions/workflows/tests.yml)
+
 **A second pair of eyes on a budget, before it is approved.**
 
 Plan Auditor reads every line of an annual budget, checks it three ways, and shows the finance team where to look first, ranked by money. Code does every calculation. AI only writes the review memo, and code rejects any draft that contains a number not found in the results.
@@ -30,7 +32,9 @@ The simple rule "same side of the forecast in 10 of the last 12 months" caught f
 
 **More history helps more than more rules.** On another 100 files (seeds 3001 to 3100), the same rules with 36 months of history instead of 24 caught 86% of the biased accounts instead of 76%, and 95.8% of all planted problems instead of 93.3%, with fewer false alarms (14 instead of 16). Details in `evaluation/history_24_vs_36.json`.
 
-**Limits:** this is a simulation, not a test on a real company's books. The forecast check rarely catches a steady gap in accounts that are hard to forecast, such as events or repairs (23%). Most false alarms come from one irregular month several times larger than usual.
+**Also tried on a real city budget.** The City of Baton Rouge publishes every expense account month by month, budget and actual, from 2018 on ([public domain](https://data.brla.gov/Government/City-Parish-Expense-Budget/5emz-4788)). The past forecasts check was given 2022 to 2024 (36 months, 160 department-level accounts) and 2025 was kept hidden. It flagged 22 accounts; 15 of them (68%) missed the budget the same way again in 2025, against 59% of the accounts it did not flag, and the flagged accounts' misses were larger (a typical 15% against 11%). With 84 months of history it flagged 33, of which 23 (70%) repeated. The app's reader took the city's own column names (`Department`, `Fund`, `Fiscal month`, `Original budget`, `Actual`) and month format (`2024 January`) without a manual mapping, and the review ran in under two seconds. A real budget is a harder test than the simulation: the city posts one annual figure per account, so the monthly forecast is that figure spread evenly, and city spending is lumpy. Script and details: `evaluation/real_data_baton_rouge.py` and `.json`.
+
+**Limits:** the main test is a simulation and the real-data test is one city, not a company's books. The forecast check rarely catches a steady gap in accounts that are hard to forecast, such as events or repairs (23%). Most false alarms come from one irregular month several times larger than usual.
 
 ## Time
 
@@ -64,7 +68,12 @@ streamlit run streamlit_app.py
 | `ai_memo.py` | The AI memo and the rules that check it |
 | `make_test_data.py` | Builds the example company and the random test files |
 | `evaluate.py` | The test on 100 unseen files (`python evaluate.py`) |
+| `evaluation/real_data_baton_rouge.py` | The out-of-sample test on a real city budget (takes the city's CSV as its argument) |
 
 ## Data
 
-The company (Demo Foods Ltd) and every amount in its plan are invented. The public figures are real and dated, each with its source link, in `data/public_figures.csv`. Update them before relying on the comparison.
+The company (Demo Foods Ltd) and every amount in its plan are invented. The public figures are real and dated, each with its source link, in `data/public_figures.csv`. When a visitor uploads a plan with assumptions but no public figures, the exchange rate and the interest rate are fetched from the Bank of Israel's open data service at that moment (`public_figures.py`; four-second timeout, saved figures as the fallback). `python public_figures.py` refreshes the CSV.
+
+## Tests
+
+`pytest` runs the reader on other layouts, the three checks on an invented plan with known planted problems, the memo rules, and the exports. GitHub Actions runs them on every push.

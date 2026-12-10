@@ -1,0 +1,522 @@
+{
+ "source": "City of Baton Rouge / Parish of East Baton Rouge, City-Parish Expense Budget (data.brla.gov, dataset 5emz-4788, public domain), downloaded 2026-12-11",
+ "accounts_are": "department x expense character (personal services, employee benefits, supplies, contractual services)",
+ "forecast_is": "the annual original budget spread evenly over 12 months",
+ "test_year": 2025,
+ "windows": {
+  "36 months (2022-2024)": {
+   "flagged": {
+    "accounts": 22,
+    "same_side_next_year": 15,
+    "same_side_by_3pct_or_more": 12,
+    "share_same_side": 0.682,
+    "typical_gap_next_year": 0.149
+   },
+   "not_flagged": {
+    "accounts": 138,
+    "same_side_next_year": 81,
+    "same_side_by_3pct_or_more": 71,
+    "share_same_side": 0.587,
+    "typical_gap_next_year": 0.109
+   },
+   "flagged_accounts": [
+    {
+     "department": "JUVENILE SERVICES",
+     "account": "SUPPLIES",
+     "history_gap": 1.903,
+     "months_same_side": "34 of 36",
+     "next_year_gap": -0.157,
+     "repeated": false
+    },
+    {
+     "department": "METROPOLITAN COUNCIL",
+     "account": "SUPPLIES",
+     "history_gap": 1.532,
+     "months_same_side": "29 of 36",
+     "next_year_gap": 2.553,
+     "repeated": true
+    },
+    {
+     "department": "COUNCIL BUDGET OFFICE",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": -0.68,
+     "months_same_side": "36 of 36",
+     "next_year_gap": 0.053,
+     "repeated": false
+    },
+    {
+     "department": "TRANSPORTATION AND DRAINAGE",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": -0.493,
+     "months_same_side": "36 of 36",
+     "next_year_gap": -0.641,
+     "repeated": true
+    },
+    {
+     "department": "FIRE DEPARTMENT",
+     "account": "SUPPLIES",
+     "history_gap": 0.484,
+     "months_same_side": "29 of 36",
+     "next_year_gap": -0.051,
+     "repeated": false
+    },
+    {
+     "department": "METROPOLITAN COUNCIL",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": 0.416,
+     "months_same_side": "30 of 36",
+     "next_year_gap": 2.044,
+     "repeated": true
+    },
+    {
+     "department": "BUILDINGS AND GROUNDS",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": 0.378,
+     "months_same_side": "30 of 36",
+     "next_year_gap": 0.2,
+     "repeated": true
+    },
+    {
+     "department": "CORONER",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": 0.364,
+     "months_same_side": "35 of 36",
+     "next_year_gap": 0.191,
+     "repeated": true
+    },
+    {
+     "department": "EMERGENCY MEDICAL SERVICES",
+     "account": "SUPPLIES",
+     "history_gap": 0.319,
+     "months_same_side": "30 of 36",
+     "next_year_gap": 0.524,
+     "repeated": true
+    },
+    {
+     "department": "BUILDINGS AND GROUNDS",
+     "account": "SUPPLIES",
+     "history_gap": 0.288,
+     "months_same_side": "27 of 36",
+     "next_year_gap": 0.165,
+     "repeated": true
+    },
+    {
+     "department": "FAMILY COURT",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.241,
+     "months_same_side": "27 of 36",
+     "next_year_gap": -0.028,
+     "repeated": false
+    },
+    {
+     "department": "FIRE DEPARTMENT",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": 0.235,
+     "months_same_side": "35 of 36",
+     "next_year_gap": 0.363,
+     "repeated": true
+    },
+    {
+     "department": "DOWNTOWN DEVELOPMENT DISTRICT",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": -0.225,
+     "months_same_side": "26 of 36",
+     "next_year_gap": -0.001,
+     "repeated": true
+    },
+    {
+     "department": "ENVIRONMENTAL SERVICES",
+     "account": "PERSONAL SERVICES",
+     "history_gap": -0.208,
+     "months_same_side": "35 of 36",
+     "next_year_gap": -0.247,
+     "repeated": true
+    },
+    {
+     "department": "DOWNTOWN DEVELOPMENT DISTRICT",
+     "account": "PERSONAL SERVICES",
+     "history_gap": -0.198,
+     "months_same_side": "26 of 36",
+     "next_year_gap": 0.009,
+     "repeated": false
+    },
+    {
+     "department": "FIRE DEPARTMENT",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.168,
+     "months_same_side": "32 of 36",
+     "next_year_gap": 0.236,
+     "repeated": true
+    },
+    {
+     "department": "PUBLIC INFORMATION OFFICE",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.147,
+     "months_same_side": "34 of 36",
+     "next_year_gap": 0.004,
+     "repeated": true
+    },
+    {
+     "department": "EMERGENCY MEDICAL SERVICES",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.101,
+     "months_same_side": "27 of 36",
+     "next_year_gap": -0.085,
+     "repeated": false
+    },
+    {
+     "department": "COUNCIL BUDGET OFFICE",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.086,
+     "months_same_side": "29 of 36",
+     "next_year_gap": 0.017,
+     "repeated": true
+    },
+    {
+     "department": "FLEET MANAGEMENT",
+     "account": "PERSONAL SERVICES",
+     "history_gap": -0.083,
+     "months_same_side": "30 of 36",
+     "next_year_gap": -0.081,
+     "repeated": true
+    },
+    {
+     "department": "PURCHASING",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": -0.082,
+     "months_same_side": "32 of 36",
+     "next_year_gap": -0.142,
+     "repeated": true
+    },
+    {
+     "department": "RETIREMENT OFFICE",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": 0.071,
+     "months_same_side": "30 of 36",
+     "next_year_gap": -0.046,
+     "repeated": false
+    }
+   ],
+   "history_months": 36,
+   "accounts_judged": 160,
+   "history_lines": 5760,
+   "seconds": 0.2
+  },
+  "84 months (2018-2024)": {
+   "flagged": {
+    "accounts": 33,
+    "same_side_next_year": 23,
+    "same_side_by_3pct_or_more": 21,
+    "share_same_side": 0.697,
+    "typical_gap_next_year": 0.121
+   },
+   "not_flagged": {
+    "accounts": 121,
+    "same_side_next_year": 70,
+    "same_side_by_3pct_or_more": 57,
+    "share_same_side": 0.579,
+    "typical_gap_next_year": 0.107
+   },
+   "flagged_accounts": [
+    {
+     "department": "INFORMATION SERVICES",
+     "account": "SUPPLIES",
+     "history_gap": 3.919,
+     "months_same_side": "38 of 84",
+     "next_year_gap": 21.617,
+     "repeated": true
+    },
+    {
+     "department": "EMERGENCY MEDICAL SERVICES",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": 1.04,
+     "months_same_side": "51 of 84",
+     "next_year_gap": 0.383,
+     "repeated": true
+    },
+    {
+     "department": "JUVENILE SERVICES",
+     "account": "SUPPLIES",
+     "history_gap": 0.958,
+     "months_same_side": "61 of 84",
+     "next_year_gap": -0.157,
+     "repeated": false
+    },
+    {
+     "department": "METROPOLITAN COUNCIL",
+     "account": "SUPPLIES",
+     "history_gap": 0.905,
+     "months_same_side": "63 of 84",
+     "next_year_gap": 2.553,
+     "repeated": true
+    },
+    {
+     "department": "CORONER",
+     "account": "SUPPLIES",
+     "history_gap": 0.763,
+     "months_same_side": "68 of 84",
+     "next_year_gap": 0.757,
+     "repeated": true
+    },
+    {
+     "department": "COUNCIL BUDGET OFFICE",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": -0.635,
+     "months_same_side": "81 of 84",
+     "next_year_gap": 0.053,
+     "repeated": false
+    },
+    {
+     "department": "FIRE DEPARTMENT",
+     "account": "SUPPLIES",
+     "history_gap": 0.587,
+     "months_same_side": "70 of 84",
+     "next_year_gap": -0.051,
+     "repeated": false
+    },
+    {
+     "department": "TRANSPORTATION AND DRAINAGE",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": -0.517,
+     "months_same_side": "84 of 84",
+     "next_year_gap": -0.641,
+     "repeated": true
+    },
+    {
+     "department": "POLICE DEPARTMENT",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": 0.453,
+     "months_same_side": "70 of 84",
+     "next_year_gap": 0.509,
+     "repeated": true
+    },
+    {
+     "department": "CORONER",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": 0.402,
+     "months_same_side": "79 of 84",
+     "next_year_gap": 0.191,
+     "repeated": true
+    },
+    {
+     "department": "SHERIFF'S OFFICE",
+     "account": "SUPPLIES",
+     "history_gap": 0.374,
+     "months_same_side": "49 of 84",
+     "next_year_gap": 0.422,
+     "repeated": true
+    },
+    {
+     "department": "BUILDINGS AND GROUNDS",
+     "account": "SUPPLIES",
+     "history_gap": 0.283,
+     "months_same_side": "57 of 84",
+     "next_year_gap": 0.165,
+     "repeated": true
+    },
+    {
+     "department": "MOSQUITO & RODENT CONTROL",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": -0.278,
+     "months_same_side": "60 of 84",
+     "next_year_gap": -0.055,
+     "repeated": true
+    },
+    {
+     "department": "ENVIRONMENTAL SERVICES",
+     "account": "SUPPLIES",
+     "history_gap": 0.262,
+     "months_same_side": "55 of 84",
+     "next_year_gap": 0.08,
+     "repeated": true
+    },
+    {
+     "department": "CLERK OF COURT",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": 0.234,
+     "months_same_side": "54 of 84",
+     "next_year_gap": 0.347,
+     "repeated": true
+    },
+    {
+     "department": "EMERGENCY MEDICAL SERVICES",
+     "account": "SUPPLIES",
+     "history_gap": 0.213,
+     "months_same_side": "58 of 84",
+     "next_year_gap": 0.524,
+     "repeated": true
+    },
+    {
+     "department": "BUILDINGS AND GROUNDS",
+     "account": "CONTRACTUAL SERVICES",
+     "history_gap": 0.204,
+     "months_same_side": "55 of 84",
+     "next_year_gap": 0.2,
+     "repeated": true
+    },
+    {
+     "department": "FAMILY COURT",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.192,
+     "months_same_side": "64 of 84",
+     "next_year_gap": -0.028,
+     "repeated": false
+    },
+    {
+     "department": "ENVIRONMENTAL SERVICES",
+     "account": "PERSONAL SERVICES",
+     "history_gap": -0.158,
+     "months_same_side": "80 of 84",
+     "next_year_gap": -0.247,
+     "repeated": true
+    },
+    {
+     "department": "HUMAN DEVELOPMENT AND SERVICES",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": -0.118,
+     "months_same_side": "62 of 84",
+     "next_year_gap": 0.121,
+     "repeated": false
+    },
+    {
+     "department": "RETIREMENT OFFICE",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": 0.098,
+     "months_same_side": "76 of 84",
+     "next_year_gap": -0.046,
+     "repeated": false
+    },
+    {
+     "department": "JUSTICE OF PEACE/WRD CONSTABLE",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.085,
+     "months_same_side": "73 of 84",
+     "next_year_gap": -0.058,
+     "repeated": false
+    },
+    {
+     "department": "TRANSPORTATION AND DRAINAGE",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": -0.081,
+     "months_same_side": "69 of 84",
+     "next_year_gap": -0.078,
+     "repeated": true
+    },
+    {
+     "department": "BUSINESS OPER/CAP PROG OFFICE",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.077,
+     "months_same_side": "68 of 84",
+     "next_year_gap": 0.062,
+     "repeated": true
+    },
+    {
+     "department": "PUBLIC INFORMATION OFFICE",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.071,
+     "months_same_side": "55 of 84",
+     "next_year_gap": 0.004,
+     "repeated": true
+    },
+    {
+     "department": "RETIREMENT OFFICE",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.064,
+     "months_same_side": "65 of 84",
+     "next_year_gap": -0.057,
+     "repeated": false
+    },
+    {
+     "department": "MOSQUITO & RODENT CONTROL",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": -0.064,
+     "months_same_side": "61 of 84",
+     "next_year_gap": -0.148,
+     "repeated": true
+    },
+    {
+     "department": "CITY COURT",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": -0.061,
+     "months_same_side": "60 of 84",
+     "next_year_gap": -0.084,
+     "repeated": true
+    },
+    {
+     "department": "COUNCIL BUDGET OFFICE",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.055,
+     "months_same_side": "59 of 84",
+     "next_year_gap": 0.017,
+     "repeated": true
+    },
+    {
+     "department": "TRANSPORTATION AND DRAINAGE",
+     "account": "PERSONAL SERVICES",
+     "history_gap": -0.053,
+     "months_same_side": "66 of 84",
+     "next_year_gap": -0.092,
+     "repeated": true
+    },
+    {
+     "department": "INFORMATION SERVICES",
+     "account": "PERSONAL SERVICES",
+     "history_gap": 0.05,
+     "months_same_side": "57 of 84",
+     "next_year_gap": -0.026,
+     "repeated": false
+    },
+    {
+     "department": "METROPOLITAN COUNCIL",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": -0.046,
+     "months_same_side": "51 of 84",
+     "next_year_gap": -0.163,
+     "repeated": true
+    },
+    {
+     "department": "INFORMATION SERVICES",
+     "account": "EMPLOYEE BENEFITS",
+     "history_gap": 0.032,
+     "months_same_side": "64 of 84",
+     "next_year_gap": -0.076,
+     "repeated": false
+    }
+   ],
+   "history_months": 84,
+   "accounts_judged": 154,
+   "history_lines": 12936,
+   "seconds": 0.2
+  }
+ },
+ "through_the_app": {
+  "reading": {
+   "budget": {
+    "department": "Department",
+    "cost_center": "Fund",
+    "account": "Expense character",
+    "month": "Fiscal month",
+    "amount": "Original budget"
+   },
+   "history": {
+    "department": "Department",
+    "account": "Expense character",
+    "month": "Fiscal month",
+    "forecast": "Budget",
+    "actual": "Actual"
+   }
+  },
+  "budget_lines": 2112,
+  "history_lines": 5760,
+  "seconds": 0.8,
+  "findings": {
+   "Past forecasts": 22
+  },
+  "file_error_kinds": {},
+  "notes": [
+   "No currency column: every line is taken as paid in dollars, so a different exchange rate would not change the plan.",
+   "No subtotals sheet: the check that re-adds department totals was skipped.",
+   "No assumptions sheet: the assumptions check was skipped."
+  ]
+ }
+}

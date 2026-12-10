@@ -16,7 +16,7 @@ import pandas as pd
 SYNONYMS = {
     "department": ["department", "dept", "division", "business unit", "bu", "function", "area", "segment"],
     "cost_center": ["cost center", "cost centre", "costcenter", "cc", "center", "centre", "team", "unit",
-                    "profit center", "location", "site", "region"],
+                    "profit center", "location", "site", "region", "fund", "project"],
     "account": ["account", "acct", "gl account", "gl", "line item", "line", "category", "expense", "expense type",
                 "item", "description", "nature", "subaccount"],
     "type": ["type", "kind", "cost or revenue", "p&l line", "pl line", "class"],
@@ -74,6 +74,9 @@ def parse_month(value, default_year=None):
             day, month = month, day
         if 1 <= month <= 12:
             return f"{int(m.group(3))}-{month:02d}"
+    m = re.fullmatch(r"(\d{4})[-/. ']*([a-z]{3})[a-z]*", text.lower())  # 2027 March, 2027-Mar
+    if m and m.group(2) in MONTH_NAMES:
+        return f"{int(m.group(1))}-{MONTH_NAMES[m.group(2)]:02d}"
     m = re.fullmatch(r"([a-z]{3})[a-z]*[-/. ']*(\d{2}|\d{4})?", text.lower())
     if m and m.group(1) in MONTH_NAMES:
         year = m.group(2)
