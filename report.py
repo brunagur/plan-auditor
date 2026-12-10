@@ -18,9 +18,11 @@ DATA = HERE / "data"
 EXAMPLE_LABEL = "Demo Foods Ltd · FY2027 budget"
 
 CHECKS = ["File errors", "Past forecasts", "Assumptions"]
-COLOR = {"File errors": "#257DE0", "Past forecasts": "#F47230", "Assumptions": "#00B894"}
-COLOR_ON_NAVY = {"File errors": "#338CED", "Past forecasts": "#E76624", "Assumptions": "#00A888"}
-NAVY, NAVY_CARD, ON_NAVY_SOFT, ON_NAVY_MUTED = "#0B1B36", "#142A4E", "#DCE4F0", "#B8C4D9"
+COLOR = {"File errors": "#2563EB", "Past forecasts": "#F59E0B", "Assumptions": "#8B5CF6"}
+ACTION = {"File errors": "Fix the file", "Past forecasts": "Ask the department", "Assumptions": "Confirm the figure"}
+COLOR_ON_NAVY = {"File errors": "#60A5FA", "Past forecasts": "#FBBF24", "Assumptions": "#C4B5FD"}
+# The dark panels are deep teal; the names keep "navy" from the first version.
+NAVY, NAVY_CARD, ON_NAVY_SOFT, ON_NAVY_MUTED = "#0F3F3C", "#175551", "#D7E9E6", "#A8C8C3"
 MUTED, RULE = "#5B6472", "#E5E7EB"
 
 
@@ -308,9 +310,8 @@ def hero_html(review):
       <span style="font-size:30px;font-weight:500;color:{ON_NAVY_SOFT};letter-spacing:-.01em">of this plan
         needs a second look</span>
     </div>
-    <div style="color:{ON_NAVY_MUTED};font-size:16px;max-width:760px">{review["budget_lines"]:,} budget lines and
-      {review["history_months"]} months of history, checked three ways. Every number comes from a formula,
-      and you make the decision.</div>
+    <div style="color:{ON_NAVY_MUTED};font-size:16px;max-width:760px">{review["budget_lines"]:,} lines ·
+      {review["history_months"]} months of history · 3 checks · every number from a formula</div>
   </div>
   {_split_bar(amounts)}
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;
@@ -335,6 +336,8 @@ def top_html(review, count=5):
             f'<div style="color:{MUTED};font-size:14px">{e(detail)}</div></div>'
             f'<span style="display:flex;align-items:center;gap:6px;width:124px;font-size:13px;color:#374151">'
             f'<span style="width:8px;height:8px;border-radius:2px;background:{color}"></span>{e(f.check)}</span>'
+            f'<span style="width:148px;font-size:12px;font-weight:600;color:{color}"><span style="background:{color}1A;'
+            f'padding:3px 10px;border-radius:999px">{e(ACTION[f.check])}</span></span>'
             f'<div style="flex:1 1 200px;display:flex"><div style="height:8px;border-radius:0 4px 4px 0;'
             f'background:{color};width:{max(2, 100 * f.amount_usd / largest):.0f}%"></div></div>'
             f'<span style="width:64px;text-align:right;font-weight:600;font-size:17px;'
@@ -374,8 +377,8 @@ def start_hero_html(review):
                 text-transform:uppercase">Budget review for finance teams</div>
     <div role="heading" aria-level="1" style="font-size:44px;font-weight:600;line-height:1.1;
                 letter-spacing:-.02em">A second pair of eyes on your budget, before you approve it</div>
-    <div style="color:{ON_NAVY_SOFT};font-size:18px;max-width:620px">Plan Auditor reads every line of the plan,
-      checks it three ways and shows you where to look first. You make the decision.</div>
+    <div style="color:{ON_NAVY_SOFT};font-size:18px;max-width:620px">Every line checked three ways.
+      Where to look first, ranked by money. You decide.</div>
   </div>
   <div style="flex:2 1 300px;min-width:0;background:{NAVY_CARD};border:1px solid rgba(255,255,255,.10);
               border-radius:12px;padding:22px 24px">

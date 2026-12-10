@@ -24,7 +24,8 @@ if review["notes"]:
         for note in review["notes"]:
             st.markdown(f"- {md(note)}")
 
-NAVY, GRAY = "#0B1B36", "#C9CED6"
+NAVY, GRAY = report.NAVY, "#C9CED6"
+BLUE, AMBER = report.COLOR["File errors"], report.COLOR["Past forecasts"]
 pvs = review.get("plan_vs_spent")
 if pvs is not None and len(pvs["costs_by_department"]):
     with st.container(border=True):
@@ -85,10 +86,23 @@ with file_col:
         st.caption("No problem found inside the file.")
     else:
         st.caption(f"{len(errors)} found · {money(amounts['File errors'])}")
-        for f in errors.head(4).itertuples():
-            item(f.problem, f"{f.key} · {f.where}", money(f.amount_usd))
-        if len(errors) > 4:
-            st.caption(f"{len(errors) - 4} more in the full list below.")
+        by_problem = (errors.groupby("problem").agg(lines=("problem", "size"), amount=("amount_usd", "sum"))
+                      .reset_index().sort_values(["amount", "lines"], ascending=False))
+        by_problem["text"] = [
+            (f"{money(r.amount)} · " if r.amount else "") + (f"{r.lines} lines" if r.lines > 1 else "1 line")
+            for r in by_problem.itertuples()]
+        base = alt.Chart(by_problem).encode(
+            y=alt.Y("problem:N", sort=None, title=None, axis=alt.Axis(labelLimit=150, labelOverlap=False),
+                    scale=alt.Scale(paddingInner=0.45)),
+            x=alt.X("amount:Q", title=None, axis=None,
+                    scale=alt.Scale(domain=[0, float(by_problem.amount.max()) * 2.4], nice=False)),
+            tooltip=[alt.Tooltip("problem:N", title="Problem"), alt.Tooltip("lines:Q", title="Lines"),
+                     alt.Tooltip("amount:Q", title="Money in question", format="$,.0f")])
+        chart = (base.mark_bar(cornerRadius=3, color=BLUE)
+                 + base.mark_text(align="left", dx=6, fontWeight="bold").encode(text="text:N"))
+        st.altair_chart(chart, height=34 * len(by_problem) + 20,
+                        alt="File errors by kind, with the money in question and the number of lines")
+        st.caption("Rows and amounts: in the full list below and in the Excel export.")
 
 with forecast_col:
     st.markdown(":orange-badge[Check 2]")
@@ -115,14 +129,14 @@ with forecast_col:
                 y=y_axis,
                 color=alt.Color("pattern:N", legend=None,
                                 scale=alt.Scale(domain=["Keeps missing the same way", "No clear pattern"],
-                                                range=["#F47230", "#C2C2C2"])),
+                                                range=[AMBER, "#C2C2C2"])),
                 tooltip=[alt.Tooltip("label:N", title="Account"),
                          alt.Tooltip("own_gap:Q", title="Average gap", format="+.1%"),
                          alt.Tooltip("same_side:Q", title="Months on that side"),
                          alt.Tooltip("months:Q", title="Months of history")],
             )
         )
-        st.html(report.chart_key_html([("#F47230", "Keeps missing the same way"), ("#C2C2C2", "No clear pattern")]))
+        st.html(report.chart_key_html([(AMBER, "Keeps missing the same way"), ("#C2C2C2", "No clear pattern")]))
         st.altair_chart(chart, height=30 * len(shown) + 50,
                         alt="Average gap between actual and forecast by account; the accounts that keep "
                             "missing the same way are highlighted")
@@ -160,11 +174,11 @@ with forecast_col:
             bars = base.mark_bar(cornerRadius=3).encode(
                 color=alt.Color("direction:N", legend=None,
                                 scale=alt.Scale(domain=["Asks for more", "Asks for less"],
-                                                range=["#F47230", "#257DE0"])))
+                                                range=[AMBER, BLUE])))
             labels = base.mark_text(fontWeight="bold", dx=alt.expr("datum.pct_vs_last >= 0 ? 6 : -6"),
                                     align=alt.expr("datum.pct_vs_last >= 0 ? 'left' : 'right'")).encode(text="text:N")
-            st.html(report.chart_key_html([("#F47230", f"Asks for more than {pvs['last_label'].lower()}"),
-                                           ("#257DE0", f"Asks for less than {pvs['last_label'].lower()}")]))
+            st.html(report.chart_key_html([(AMBER, f"Asks for more than {pvs['last_label'].lower()}"),
+                                           (BLUE, f"Asks for less than {pvs['last_label'].lower()}")]))
             st.altair_chart(bars + labels, height=34 * len(table) + 50,
                             alt=f"{pvs['plan_label']} against {pvs['last_label'].lower()}, per flagged account, "
                                 "in percent")
@@ -176,7 +190,7 @@ with forecast_col:
             gap_chart()
 
 with assumption_col:
-    st.markdown(":green-badge[Check 3]")
+    st.markdown(":violet-badge[Check 3]")
     st.subheader("Assumptions", anchor=False)
     if not review["assumptions_checked"]:
         st.caption("Not checked: no public figures file was given.")
@@ -197,7 +211,7 @@ with assumption_col:
             st.caption(md(line))
             detail = review["public_details"].get(row["assumption"])
             if detail and detail[2]:
-                st.caption(f"[{md(detail[0])} · {md(detail[1])}]({detail[2]})")
+                st.caption(f"[{md(detail[0])}]({detail[2]})", help=detail[1])
 
 memo_col, proof_col = st.columns([3, 2])
 
@@ -244,9 +258,19 @@ with memo_col.container(border=True, height="stretch"):
                     ":green-badge[:material/verified: Numbers checked by code]")
     if not paragraphs:
         st.caption("Nothing to report.")
-    for text, sources in paragraphs:
+
+    def paragraph(text, sources):
         st.markdown(md(text) + "  \n" + " ".join(f":gray-badge[{md(source)}]" for source in sources))
-    st.caption(footer + " You approve before anything is sent.")
+
+    if paragraphs:
+        paragraph(*paragraphs[0])
+    if len(paragraphs) > 1:
+        with st.expander(f"Read the full memo ({len(paragraphs)} paragraphs)", icon=":material/description:"):
+            for text, sources in paragraphs[1:]:
+                paragraph(text, sources)
+            st.caption(footer + " You approve before anything is sent.")
+    else:
+        st.caption(footer)
     from excel_export import review_workbook
     from memo_docx import memo_docx
     with st.container(horizontal=True):
@@ -276,8 +300,8 @@ with proof_col.container(border=True, height="stretch"):
         st.metric("Planted problems caught",
                   f"{result['caught']:,} of {result['planted']:,} ({result['caught'] / result['planted']:.0%})")
         st.metric("False alarms", f"{result['false_alarms']} in {result['files']} files")
-        st.caption("Each file had 20 problems planted in places drawn at random. It is a simulation, not a "
-                   "test on real books. The checks ran in under a second; a review by hand is estimated at about two days.")
+        st.caption("20 problems planted at random in each invented plan. Checks: under a second. "
+                   "By hand: about two days (estimate).")
     else:
         st.subheader("Proof", anchor=False)
         st.caption("The test has not been run yet.")

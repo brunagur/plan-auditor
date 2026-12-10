@@ -162,15 +162,14 @@ st.space("small")
 st.subheader("How it works", anchor=False)
 st.caption("Four steps. The first and the last are yours.")
 STEPS = [
-    ("gray", "person", "You", "Step 1", "You upload your files",
-     "The budget, in any layout. Add what was really spent in the last 24 months to compare."),
-    ("blue", "bolt", "Automatic", "Step 2", "The computer checks every line, three ways",
-     "With fixed formulas, like a spreadsheet. Nothing is guessed."),
-    ("blue", "bolt", "Automatic", "Step 3", "AI writes the results in plain words",
-     "It does no math. Code checks that every number it writes is in the findings, and each "
-     "paragraph shows its source."),
+    ("gray", "person", "You", "Step 1", "Upload your files",
+     "The budget, in any layout. History optional."),
+    ("blue", "bolt", "Automatic", "Step 2", "Every line checked, three ways",
+     "Fixed formulas. Nothing is guessed."),
+    ("blue", "bolt", "Automatic", "Step 3", "AI writes the memo",
+     "No math. Code checks every number it writes."),
     ("gray", "person", "You", "Step 4", "You review and approve",
-     "A short list, ranked by money. Nothing goes out without you."),
+     "A short list, ranked by money."),
 ]
 for column, (color, icon, who, step, title, text) in zip(st.columns(4, border=True), STEPS):
     with column:
@@ -181,12 +180,9 @@ for column, (color, icon, who, step, title, text) in zip(st.columns(4, border=Tr
 
 st.caption("The three checks in step 2")
 CHECK_NOTES = [
-    ("blue", "1 · File errors", "Lines counted twice, totals that don't add up, plus and minus swapped."),
-    ("orange", "2 · Past forecasts",
-     "Accounts whose actual keeps landing above or below the forecast, after taking out what moved "
-     "the whole company."),
-    ("green", "3 · Assumptions",
-     "The exchange rate, wages, inflation and interest in the plan, next to public figures."),
+    ("blue", "1 · File errors", "Duplicates, totals that don't add up, swapped signs, odd amounts."),
+    ("orange", "2 · Past forecasts", "Accounts that keep missing their forecast the same way."),
+    ("violet", "3 · Assumptions", "Exchange rate, wages, inflation and interest, next to public figures."),
 ]
 for column, (color, name, text) in zip(st.columns(3, border=True), CHECK_NOTES):
     with column:
@@ -209,30 +205,28 @@ st.markdown(f"""
 | **Time for one review** | About 2 days (analyst's estimate for a plan this size) | Under a second for the checks, then the time to read one page |
 """)
 
-st.caption(
-    "The two days are a working estimate, not a measurement. Published research points the same way: FP&A teams "
-    "spend 46% of their time collecting and validating data "
-    "([FP&A Trends Survey 2025](https://fpa-trends.com/sites/default/files/docs/FPA-Trends-Survey-2025-OneStream.pdf)), "
-    "and the average budget cycle still takes nearly nine weeks "
-    "([AFP FP&A Benchmarking Survey 2026](https://www.financialprofessionals.org/training-resources/resources/articles/Details/your-forecast-does-not-have-a-score-it-should)).")
+with st.expander("Where the two days and the research come from", icon=":material/menu_book:"):
+    st.markdown(
+        "- The two days are an analyst's working estimate for a plan this size, not a measurement.\n"
+        "- FP&A teams spend 46% of their time collecting and validating data "
+        "([FP&A Trends Survey 2025](https://fpa-trends.com/sites/default/files/docs/FPA-Trends-Survey-2025-OneStream.pdf)).\n"
+        "- The average budget cycle takes nearly nine weeks "
+        "([AFP FP&A Benchmarking Survey 2026](https://www.financialprofessionals.org/training-resources/resources/articles/Details/your-forecast-does-not-have-a-score-it-should)).\n"
+        "- A person reviewing a spreadsheet finds 50% to 80% of the errors planted in it "
+        "([Panko, What We Know About Spreadsheet Errors](http://panko.shidler.hawaii.edu/SSR/Mypapers/whatknow.htm)). "
+        "The tool found 93% in its test.")
 
 st.space("small")
 st.subheader("Why fewer errors get through", anchor=False)
-st.caption("A person reviewing a spreadsheet finds 50% to 80% of the errors planted in it, in controlled studies "
-           "([Panko, What We Know About Spreadsheet Errors](http://panko.shidler.hawaii.edu/SSR/Mypapers/whatknow.htm)). "
-           "The tool found 93% in its test, and you never have to take its word for a number.")
 REASONS = [
-    ("checklist", "Every line, every time",
-     "Under a deadline, a person checks the big lines. The tool checks all of them, the same way each time."),
-    ("calculate", "No number is guessed",
-     "Every figure comes from a formula. The text is written after the math is done and never changes a number."),
-    ("link", "Every sentence shows its source",
-     "Each claim points to the row or the public figure behind it, so you can check it in seconds."),
+    ("checklist", "Every line, every time", "Not only the big ones, and never tired."),
+    ("calculate", "No number is guessed", "Every figure comes from a formula."),
+    ("link", "Every sentence shows its source", "The row or the public figure behind it."),
 ]
 for column, (icon, title, text) in zip(st.columns(3, border=True), REASONS):
     with column:
         st.markdown(f":material/{icon}: **{title}**")
-        st.markdown(text)
+        st.caption(text)
 
 result = report.proof()
 if result:

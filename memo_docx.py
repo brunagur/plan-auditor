@@ -11,10 +11,10 @@ from docx.shared import Pt, RGBColor
 
 from report import CHECKS, describe, money, totals
 
-NAVY = RGBColor(0x0B, 0x1B, 0x36)
+NAVY = RGBColor(0x0F, 0x3F, 0x3C)
 GRAY = RGBColor(0x5B, 0x64, 0x72)
 INK = RGBColor(0x11, 0x18, 0x27)
-BAR = {"File errors": "257DE0", "Past forecasts": "F47230", "Assumptions": "00B894"}
+BAR = {"File errors": "2563EB", "Past forecasts": "F59E0B", "Assumptions": "8B5CF6"}
 
 
 def _run(paragraph, text, size=11, bold=False, color=INK, italic=False):
