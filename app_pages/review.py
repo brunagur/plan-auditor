@@ -161,10 +161,16 @@ with memo_col.container(border=True, height="stretch"):
     for text, sources in paragraphs:
         st.markdown(md(text) + "  \n" + " ".join(f":gray-badge[{md(source)}]" for source in sources))
     st.caption(footer + " You approve before anything is sent.")
+    from excel_export import review_workbook
     from memo_docx import memo_docx
-    st.download_button("Export review memo (Word)", memo_docx(review, paragraphs, footer), "review_memo.docx",
-                       mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                       icon=":material/download:", on_click="ignore", key="export_memo")
+    with st.container(horizontal=True):
+        st.download_button("Export memo (Word)", memo_docx(review, paragraphs, footer), "review_memo.docx",
+                           mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                           icon=":material/download:", on_click="ignore", key="export_memo")
+        st.download_button("Export review (Excel)", review_workbook(review), "plan_auditor_review.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           icon=":material/download:", on_click="ignore", key="export_excel",
+                           help="The findings, plus the original sheets with every flagged row marked in yellow.")
     if not review["example"] and not ai and not findings.empty:
         with st.expander("Draft this memo with AI, using your own OpenAI key", icon=":material/auto_awesome:"):
             st.caption("Your key is used for this one request and then cleared; it is never stored. "
@@ -195,12 +201,8 @@ with st.expander(f"All {len(findings)} findings", icon=":material/list:"):
                                      "amount_usd": "Money in question (USD)", "note": "Numbers behind it"})
     st.dataframe(table.drop(columns="kind"), hide_index=True, alt="Every finding of the three checks",
                  column_config={"Money in question (USD)": st.column_config.NumberColumn(format="dollar")})
-    from excel_export import review_workbook
-    st.caption("The Excel file holds this list plus the original sheets, with every flagged row marked in yellow "
-               "and the problem written next to it.")
-    st.download_button("Download the review (Excel)", review_workbook(review), "plan_auditor_review.xlsx",
-                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                       icon=":material/download:", on_click="ignore", key="export_findings")
+    st.caption("The Excel export above holds this list, plus the original sheets with every flagged row "
+               "marked in yellow and the problem written next to it.")
 
 if uploaded:
     if st.button("Show the example instead", icon=":material/swap_horiz:", key="back_to_example"):
