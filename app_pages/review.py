@@ -24,6 +24,48 @@ if review["notes"]:
         for note in review["notes"]:
             st.markdown(f"- {md(note)}")
 
+NAVY, GRAY = "#0B1B36", "#C9CED6"
+pvs = review.get("plan_vs_spent")
+if pvs is not None and len(pvs["costs_by_department"]):
+    with st.container(border=True):
+        with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+            st.subheader(f"{pvs['plan_label']} next to what was really spent", anchor=False)
+            st.html(report.chart_key_html([(GRAY, pvs["last_label"]), (NAVY, pvs["plan_label"])]))
+        depts = pvs["costs_by_department"].reset_index()
+        rows = pd.concat([
+            depts.assign(series=pvs["last_label"], amount=depts["last"]),
+            depts.assign(series=pvs["plan_label"], amount=depts["plan"]),
+        ])
+        rows["text"] = rows.pct_vs_last.map(lambda v: f"{v:+.1%}")
+        order = list(depts.department)
+        tooltip = [alt.Tooltip("department:N", title="Department"),
+                   alt.Tooltip("plan:Q", title=pvs["plan_label"], format="$,.0f"),
+                   alt.Tooltip("last:Q", title=pvs["last_label"], format="$,.0f")]
+        if pvs["prior_label"]:
+            tooltip.append(alt.Tooltip("prior:Q", title=pvs["prior_label"], format="$,.0f"))
+        base = alt.Chart(rows).encode(
+            y=alt.Y("department:N", sort=order, title=None,
+                    axis=alt.Axis(labelLimit=200, labelOverlap=False, labelFontSize=13),
+                    scale=alt.Scale(paddingInner=0.35)),
+            yOffset=alt.YOffset("series:N", sort=[pvs["last_label"], pvs["plan_label"]]),
+            x=alt.X("amount:Q", title=None, axis=alt.Axis(format="$~s", tickCount=5),
+                    scale=alt.Scale(padding=36)),
+            tooltip=tooltip)
+        bars = base.mark_bar(cornerRadius=2).encode(
+            color=alt.Color("series:N", legend=None,
+                            scale=alt.Scale(domain=[pvs["last_label"], pvs["plan_label"]], range=[GRAY, NAVY])))
+        labels = (base.transform_filter(alt.datum.series == pvs["plan_label"])
+                  .mark_text(align="left", dx=6, fontWeight="bold", fontSize=13, color=NAVY)
+                  .encode(text="text:N"))
+        st.altair_chart(bars + labels, height=46 * len(depts) + 40,
+                        alt=f"Costs by department: {pvs['plan_label'].lower()} next to {pvs['last_label'].lower()}, "
+                            "with the change in percent")
+        total_pct = depts.plan.sum() / depts["last"].sum() - 1
+        line = f"Costs {total_pct:+.0%} in total"
+        if pvs["revenue"]:
+            line += f" · revenue {pvs['revenue']['pct_vs_last']:+.0%}"
+        st.caption(line + f". Costs only, {pvs['plan_label'].lower()} against {pvs['last_label'].lower()}.")
+
 
 def item(title, detail, amount=None):
     """One row of a card: what it is on the left, the money on the right."""
@@ -42,7 +84,7 @@ with file_col:
     if errors.empty:
         st.caption("No problem found inside the file.")
     else:
-        st.caption(f"{len(errors)} found, worth {money(amounts['File errors'])}. The largest:")
+        st.caption(f"{len(errors)} found · {money(amounts['File errors'])}")
         for f in errors.head(4).itertuples():
             item(f.problem, f"{f.key} · {f.where}", money(f.amount_usd))
         if len(errors) > 4:
@@ -99,8 +141,8 @@ with forecast_col:
         gap_chart()
     else:
         if pvs and any(key in pvs["table"].index for key in flagged_keys):
-            st.caption(f"{len(flagged_keys)} accounts keep missing their forecast the same way. "
-                       f"What their {pvs['plan_label'].lower()} asks for, next to what was really spent:")
+            st.caption(f"{len(flagged_keys)} accounts keep missing their forecast. "
+                       f"{pvs['plan_label']} against {pvs['last_label'].lower()}:")
             table = pvs["table"].loc[[k for k in flagged_keys if k in pvs["table"].index]].reset_index()
             table["label"] = table.department + " · " + table.account
             table["text"] = table.pct_vs_last.map(lambda v: f"{v:+.0%}")
@@ -139,8 +181,6 @@ with assumption_col:
     if not review["assumptions_checked"]:
         st.caption("Not checked: no public figures file was given.")
     else:
-        st.caption("The plan next to the latest published figures." if review["public_details"]
-                   else "The plan next to the public figures you gave.")
         for row in review["assumptions"]:
             with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
                 st.markdown(f"**{md(row['assumption'])}**")

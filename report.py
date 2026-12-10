@@ -140,8 +140,26 @@ def plan_vs_spent(budget, history):
         table["prior"] = float("nan")
     table["pct_vs_last"] = table["plan"] / table["last"] - 1
     plan_years = sorted(budget.month.str[:4].unique())
+
+    def by_department(kind):
+        """Plan, last 12 months and the 12 before, summed by department, for costs or for revenue."""
+        lines = budget.drop_duplicates(checks.LINE)
+        plan_part = lines[lines.type == kind].groupby("department").amount.sum().rename("plan")
+        past = history[history.type == kind]
+        last_part = past[past.month.isin(last_months)].groupby("department").actual_usd.sum().rename("last")
+        out = pd.concat([plan_part, last_part], axis=1, join="inner")
+        out = out[out["last"].abs() > 0]
+        out["prior"] = (past[past.month.isin(prior_months)].groupby("department").actual_usd.sum().reindex(out.index)
+                        if len(prior_months) == 12 else float("nan"))
+        out["pct_vs_last"] = out["plan"] / out["last"] - 1
+        return out.sort_values("plan", ascending=False)
+
+    costs, revenue = by_department("Cost"), by_department("Revenue")
     return {
         "table": table,
+        "costs_by_department": costs,
+        "revenue": None if revenue.empty else {"plan": float(revenue.plan.sum()), "last": float(revenue["last"].sum()),
+                                               "pct_vs_last": float(revenue.plan.sum() / revenue["last"].sum() - 1)},
         "plan_label": f"Plan {plan_years[-1]}" if len(plan_years) == 1 else f"Plan {plan_years[0]}–{plan_years[-1]}",
         "last_label": f"Spent {_span_label(last_months)}",
         "prior_label": f"Spent {_span_label(prior_months)}" if len(prior_months) == 12 else None,
@@ -176,8 +194,8 @@ def describe(finding, review):
         department, account = finding.key.split(" / ", 1)
         a = review["accounts"]
         a = a[(a.department == department) & (a.account == account)].iloc[0]
-        side = "Above" if a.own_gap > 0 else "Below"
-        detail = f"{side} forecast by {abs(a.own_gap):.0%} on average, {a.same_side} of {a.months} months"
+        side = "Over" if a.own_gap > 0 else "Under"
+        detail = f"{side} forecast {a.same_side} of {a.months} months, {abs(a.own_gap):.0%} on average"
         detail += plan_vs_spent_phrase(review, department, account)
         return f"{department} · {account}", detail
     if finding.kind == "assumption":
@@ -193,8 +211,8 @@ def plan_vs_spent_phrase(review, department, account):
         return ""
     row = pvs["table"].loc[(department, account)]
     more_or_less = "more" if row.pct_vs_last >= 0 else "less"
-    spent_in = pvs["last_label"].lower().replace("spent ", "was spent in ")
-    return f" · {pvs['plan_label'].lower()} asks {abs(row.pct_vs_last):.0%} {more_or_less} than {spent_in}"
+    spent_in = pvs["last_label"].lower().replace("spent ", "spent in ")
+    return f" · plan asks {abs(row.pct_vs_last):.0%} {more_or_less} than {spent_in}"
 
 
 def tile_notes(review):
