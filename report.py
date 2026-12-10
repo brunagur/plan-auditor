@@ -27,6 +27,22 @@ MUTED, RULE = "#5B6472", "#DDE3EA"
 CARD_SHADOW = "0 1px 2px rgba(15,23,42,.06), 0 10px 28px -16px rgba(15,23,42,.25)"
 
 
+def dark():
+    """True when the app runs with the dark theme (theme.base in the config or on the command line)."""
+    try:
+        return st.get_option("theme.base") == "dark"
+    except Exception:
+        return False
+
+
+def palette():
+    """Colours of the hand-made cards, for the light and the dark theme."""
+    if dark():
+        return {"card": "#162032", "rule": "#2A3649", "muted": "#9AA6B8", "ink": "#E5E7EB",
+                "shadow": "0 1px 2px rgba(0,0,0,.4), 0 10px 28px -16px rgba(0,0,0,.7)"}
+    return {"card": "#FFFFFF", "rule": RULE, "muted": MUTED, "ink": "#374151", "shadow": CARD_SHADOW}
+
+
 
 # ---------- small helpers ----------
 
@@ -325,17 +341,18 @@ def top_html(review, count=5):
     if sized.empty:
         return ""
     largest = sized.amount_usd.max()
+    p = palette()
     rows = []
     for n, f in enumerate(sized.itertuples(), start=1):
         title, detail = describe(f, review)
         color = COLOR[f.check]
         rows.append(
             f'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:14px 0;'
-            f'border-top:1px solid {RULE}">'
-            f'<span style="width:18px;font-weight:600;color:{MUTED}">{n}</span>'
+            f'border-top:1px solid {p["rule"]}">'
+            f'<span style="width:18px;font-weight:600;color:{p["muted"]}">{n}</span>'
             f'<div style="flex:1 1 300px;min-width:0"><div style="font-weight:600">{e(title)}</div>'
-            f'<div style="color:{MUTED};font-size:14px">{e(detail)}</div></div>'
-            f'<span style="display:flex;align-items:center;gap:6px;width:124px;font-size:13px;color:#374151">'
+            f'<div style="color:{p["muted"]};font-size:14px">{e(detail)}</div></div>'
+            f'<span style="display:flex;align-items:center;gap:6px;width:124px;font-size:13px;color:{p["ink"]}">'
             f'<span style="width:8px;height:8px;border-radius:2px;background:{color}"></span>{e(f.check)}</span>'
             f'<span style="width:148px;font-size:12px;font-weight:600;color:{color}"><span style="background:{color}1A;'
             f'padding:3px 10px;border-radius:999px">{e(ACTION[f.check])}</span></span>'
@@ -343,18 +360,18 @@ def top_html(review, count=5):
             f'background:{color};width:{max(2, 100 * f.amount_usd / largest):.0f}%"></div></div>'
             f'<span style="width:64px;text-align:right;font-weight:600;font-size:17px;'
             f'font-variant-numeric:tabular-nums">{e(money(f.amount_usd))}</span></div>')
-    return (f'<div style="border:1px solid {RULE};border-radius:12px;padding:24px 28px 10px;background:#FFFFFF;'
-            f'box-shadow:{CARD_SHADOW}">'
+    return (f'<div style="border:1px solid {p["rule"]};border-radius:12px;padding:24px 28px 10px;'
+            f'background:{p["card"]};box-shadow:{p["shadow"]}">'
             f'<div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;'
             f'gap:4px 16px;margin-bottom:12px"><span role="heading" aria-level="2" style="font-size:19px;'
             f'font-weight:600;letter-spacing:-.01em">Where to look first</span>'
-            f'<span style="color:{MUTED};font-size:14px">Top {len(sized)} by money</span></div>'
+            f'<span style="color:{p["muted"]};font-size:14px">Top {len(sized)} by money</span></div>'
             + "".join(rows) + '</div>')
 
 
 def chart_key_html(entries):
     """A colour key whose squares are exactly the colours of the bars."""
-    return ('<div style="display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:#374151">'
+    return (f'<div style="display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:{palette()["ink"]}">'
             + "".join(f'<span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;'
                       f'border-radius:3px;background:{color}"></span>{e(label)}</span>' for color, label in entries)
             + '</div>')

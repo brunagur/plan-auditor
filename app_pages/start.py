@@ -256,7 +256,9 @@ if result:
             + ", ".join(f"{level}: {value}" for level, value in by_miss.items()) + ".\n"
             "- It rarely catches a steady gap in accounts that are hard to forecast, such as events or repairs.\n"
             "- The false alarms are almost all one kind: a month several times larger than usual in an "
-            "irregular account. It was not a planted error, but it is worth a look.")
+            "irregular account. It was not a planted error, but it is worth a look.\n"
+            "- More history helps: with 36 months instead of 24, the past forecasts check caught 86% "
+            "instead of 76%, with fewer false alarms (measured on 100 other files).")
 
 st.space("small")
 (cta,) = st.columns(1, border=True)

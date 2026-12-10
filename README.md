@@ -28,6 +28,8 @@ It was tested on **100 invented company plans it had never seen**. Each plan had
 
 The simple rule "same side of the forecast in 10 of the last 12 months" caught fewer of the planted problems (67%). It also raised 221 false alarms when the whole company moved, because it blamed every department for a company-wide shift.
 
+**More history helps more than more rules.** On another 100 files (seeds 3001 to 3100), the same rules with 36 months of history instead of 24 caught 86% of the biased accounts instead of 76%, and 95.8% of all planted problems instead of 93.3%, with fewer false alarms (14 instead of 16). Details in `evaluation/history_24_vs_36.json`.
+
 **Limits:** this is a simulation, not a test on a real company's books. The forecast check rarely catches a steady gap in accounts that are hard to forecast, such as events or repairs (23%). Most false alarms come from one irregular month several times larger than usual.
 
 ## Time

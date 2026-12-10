@@ -24,7 +24,9 @@ if review["notes"]:
         for note in review["notes"]:
             st.markdown(f"- {md(note)}")
 
-NAVY, GRAY = report.NAVY, "#C9CED6"
+DARK = report.dark()
+NAVY, GRAY, REST = ("#E2E8F0", "#475569", "#475569") if DARK else (report.NAVY, "#C9CED6", "#C2C2C2")
+INK = "#E5E7EB" if DARK else "#111827"  # text drawn inside the charts
 BLUE, AMBER = report.COLOR["File errors"], report.COLOR["Past forecasts"]
 pvs = review.get("plan_vs_spent")
 if pvs is not None and len(pvs["costs_by_department"]):
@@ -100,7 +102,7 @@ with file_col:
             tooltip=[alt.Tooltip("problem:N", title="Problem"), alt.Tooltip("lines:Q", title="Lines"),
                      alt.Tooltip("amount:Q", title="Money in question", format="$,.0f")])
         chart = (base.mark_bar(cornerRadius=3, color=BLUE)
-                 + base.mark_text(align="left", dx=6, fontWeight="bold").encode(text="text:N")
+                 + base.mark_text(align="left", dx=6, fontWeight="bold", color=INK).encode(text="text:N")
                  ).configure(background="transparent", font="Inter")
         st.altair_chart(chart, height=34 * len(by_problem) + 20,
                         alt="File errors by kind, with the money in question and the number of lines")
@@ -131,14 +133,14 @@ with forecast_col:
                 y=y_axis,
                 color=alt.Color("pattern:N", legend=None,
                                 scale=alt.Scale(domain=["Keeps missing the same way", "No clear pattern"],
-                                                range=[AMBER, "#C2C2C2"])),
+                                                range=[AMBER, REST])),
                 tooltip=[alt.Tooltip("label:N", title="Account"),
                          alt.Tooltip("own_gap:Q", title="Average gap", format="+.1%"),
                          alt.Tooltip("same_side:Q", title="Months on that side"),
                          alt.Tooltip("months:Q", title="Months of history")],
             )
         )
-        st.html(report.chart_key_html([(AMBER, "Keeps missing the same way"), ("#C2C2C2", "No clear pattern")]))
+        st.html(report.chart_key_html([(AMBER, "Keeps missing the same way"), (REST, "No clear pattern")]))
         st.altair_chart(chart.configure(background="transparent", font="Inter"), height=30 * len(shown) + 50,
                         alt="Average gap between actual and forecast by account; the accounts that keep "
                             "missing the same way are highlighted")
@@ -177,7 +179,7 @@ with forecast_col:
                 color=alt.Color("direction:N", legend=None,
                                 scale=alt.Scale(domain=["Asks for more", "Asks for less"],
                                                 range=[AMBER, BLUE])))
-            labels = base.mark_text(fontWeight="bold", dx=alt.expr("datum.pct_vs_last >= 0 ? 6 : -6"),
+            labels = base.mark_text(fontWeight="bold", color=INK, dx=alt.expr("datum.pct_vs_last >= 0 ? 6 : -6"),
                                     align=alt.expr("datum.pct_vs_last >= 0 ? 'left' : 'right'")).encode(text="text:N")
             st.html(report.chart_key_html([(AMBER, f"Asks for more than {pvs['last_label'].lower()}"),
                                            (BLUE, f"Asks for less than {pvs['last_label'].lower()}")]))

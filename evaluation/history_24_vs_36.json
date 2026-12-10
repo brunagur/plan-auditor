@@ -1,0 +1,148 @@
+{
+  "24": {
+    "summary": {
+      "files": 100,
+      "planted": 2000,
+      "caught": 1866,
+      "false_alarms": 16,
+      "files_with_false_alarms": 14,
+      "typical_miss": 0.07,
+      "by_check": {
+        "File errors": {
+          "caught": "1,285 of 1,300 (99%)",
+          "false_alarms": 11
+        },
+        "Past forecasts": {
+          "caught": "381 of 500 (76%)",
+          "false_alarms": 5
+        },
+        "Assumptions": {
+          "caught": "200 of 200 (100%)",
+          "false_alarms": 0
+        }
+      },
+      "past_forecasts_by_typical_miss": {
+        "5%": "439 of 500 (88%)",
+        "7%": "381 of 500 (76%)",
+        "10%": "294 of 500 (59%)"
+      }
+    },
+    "past_forecasts": {
+      "miss 5%, macro False": {
+        "caught": 435,
+        "of": 500,
+        "false_alarms": 8
+      },
+      "miss 5%, macro True": {
+        "caught": 439,
+        "of": 500,
+        "false_alarms": 5
+      },
+      "miss 7%, macro False": {
+        "caught": 378,
+        "of": 500,
+        "false_alarms": 8
+      },
+      "miss 7%, macro True": {
+        "caught": 381,
+        "of": 500,
+        "false_alarms": 5
+      },
+      "miss 10%, macro False": {
+        "caught": 293,
+        "of": 500,
+        "false_alarms": 7
+      },
+      "miss 10%, macro True": {
+        "caught": 294,
+        "of": 500,
+        "false_alarms": 6
+      }
+    },
+    "by_size": {
+      "5-8%": "70 of 132",
+      "8-11%": "126 of 163",
+      "11-15%": "185 of 205"
+    },
+    "by_account": {
+      "hard to forecast": "30 of 107",
+      "regular": "233 of 275",
+      "steady (salaries, leases)": "118 of 118"
+    },
+    "seconds": 122,
+    "report_text": "Files tested: 100. Each has 20 planted problems: 13 file errors, 5 biased forecasts, 2 assumptions.\n\n1. FILE ERRORS\n   duplicate  caught 300 of 300 (100%)      false alarms: 0\n   subtotal   caught 300 of 300 (100%)      false alarms: 0\n   sign       caught 200 of 200 (100%)      false alarms: 0\n   large      caught 185 of 200 (92%)       false alarms: 11\n   missing    caught 100 of 100 (100%)      false alarms: 0\n   blank      caught 100 of 100 (100%)      false alarms: 0\n   text       caught 100 of 100 (100%)      false alarms: 0\n   all        caught 1,285 of 1,300 (99%)   false alarms: 11 in 100 files\n\n3. ASSUMPTIONS\n   caught 200 of 200 (100%), false alarms: 0 in 100 files\n\n2. PAST FORECASTS  (caught / false alarms in all files together)\n   typical miss  company-wide move  statistical rule                simple rule\n   5%            no                 435 of 500 (87%) / 8            403 of 500 (81%) / 35\n   5%            yes                439 of 500 (88%) / 5            376 of 500 (75%) / 172\n   7%            no                 378 of 500 (76%) / 8            352 of 500 (70%) / 72\n   7%            yes                381 of 500 (76%) / 5            337 of 500 (67%) / 169\n   10%           no                 293 of 500 (59%) / 7            265 of 500 (53%) / 89\n   10%           yes                294 of 500 (59%) / 6            262 of 500 (52%) / 164\n\n   Statistical rule at a 7% typical miss with a company-wide move, by size of the planted gap:\n      5% to 8%     caught 70 of 132 (53%)\n      8% to 11%    caught 126 of 163 (77%)\n      11% to 15%   caught 185 of 205 (90%)\n   ...and by type of account:\n      hard to forecast           caught 30 of 107 (28%)\n      regular                    caught 233 of 275 (85%)\n      steady (salaries, leases)  caught 118 of 118 (100%)\n\nMAIN RESULT (7% typical miss, company-wide move on)\n   Planted problems caught: 1,866 of 2,000 (93.3%)\n   False alarms: 16 in 100 files (14 files had at least one)\n"
+  },
+  "36": {
+    "summary": {
+      "files": 100,
+      "planted": 2000,
+      "caught": 1915,
+      "false_alarms": 14,
+      "files_with_false_alarms": 12,
+      "typical_miss": 0.07,
+      "by_check": {
+        "File errors": {
+          "caught": "1,285 of 1,300 (99%)",
+          "false_alarms": 11
+        },
+        "Past forecasts": {
+          "caught": "430 of 500 (86%)",
+          "false_alarms": 3
+        },
+        "Assumptions": {
+          "caught": "200 of 200 (100%)",
+          "false_alarms": 0
+        }
+      },
+      "past_forecasts_by_typical_miss": {
+        "5%": "460 of 500 (92%)",
+        "7%": "430 of 500 (86%)",
+        "10%": "347 of 500 (69%)"
+      }
+    },
+    "past_forecasts": {
+      "miss 5%, macro False": {
+        "caught": 462,
+        "of": 500,
+        "false_alarms": 2
+      },
+      "miss 5%, macro True": {
+        "caught": 460,
+        "of": 500,
+        "false_alarms": 3
+      },
+      "miss 7%, macro False": {
+        "caught": 428,
+        "of": 500,
+        "false_alarms": 1
+      },
+      "miss 7%, macro True": {
+        "caught": 430,
+        "of": 500,
+        "false_alarms": 3
+      },
+      "miss 10%, macro False": {
+        "caught": 345,
+        "of": 500,
+        "false_alarms": 2
+      },
+      "miss 10%, macro True": {
+        "caught": 347,
+        "of": 500,
+        "false_alarms": 4
+      }
+    },
+    "by_size": {
+      "5-8%": "86 of 132",
+      "8-11%": "146 of 163",
+      "11-15%": "198 of 205"
+    },
+    "by_account": {
+      "hard to forecast": "52 of 107",
+      "regular": "260 of 275",
+      "steady (salaries, leases)": "118 of 118"
+    },
+    "seconds": 121,
+    "report_text": "Files tested: 100. Each has 20 planted problems: 13 file errors, 5 biased forecasts, 2 assumptions.\n\n1. FILE ERRORS\n   duplicate  caught 300 of 300 (100%)      false alarms: 0\n   subtotal   caught 300 of 300 (100%)      false alarms: 0\n   sign       caught 200 of 200 (100%)      false alarms: 0\n   large      caught 185 of 200 (92%)       false alarms: 11\n   missing    caught 100 of 100 (100%)      false alarms: 0\n   blank      caught 100 of 100 (100%)      false alarms: 0\n   text       caught 100 of 100 (100%)      false alarms: 0\n   all        caught 1,285 of 1,300 (99%)   false alarms: 11 in 100 files\n\n3. ASSUMPTIONS\n   caught 200 of 200 (100%), false alarms: 0 in 100 files\n\n2. PAST FORECASTS  (caught / false alarms in all files together)\n   typical miss  company-wide move  statistical rule                simple rule\n   5%            no                 462 of 500 (92%) / 2            409 of 500 (82%) / 28\n   5%            yes                460 of 500 (92%) / 3            396 of 500 (79%) / 150\n   7%            no                 428 of 500 (86%) / 1            353 of 500 (71%) / 49\n   7%            yes                430 of 500 (86%) / 3            338 of 500 (68%) / 148\n   10%           no                 345 of 500 (69%) / 2            280 of 500 (56%) / 62\n   10%           yes                347 of 500 (69%) / 4            282 of 500 (56%) / 140\n\n   Statistical rule at a 7% typical miss with a company-wide move, by size of the planted gap:\n      5% to 8%     caught 86 of 132 (65%)\n      8% to 11%    caught 146 of 163 (90%)\n      11% to 15%   caught 198 of 205 (97%)\n   ...and by type of account:\n      hard to forecast           caught 52 of 107 (49%)\n      regular                    caught 260 of 275 (95%)\n      steady (salaries, leases)  caught 118 of 118 (100%)\n\nMAIN RESULT (7% typical miss, company-wide move on)\n   Planted problems caught: 1,915 of 2,000 (95.8%)\n   False alarms: 14 in 100 files (12 files had at least one)\n"
+  }
+}
