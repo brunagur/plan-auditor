@@ -277,6 +277,9 @@ def build_tables(sheets, plan, plan_year=None):
             raise ValueError(f"The sheet has no months in {year}. Choose the year of the plan.")
         notes.append(f"One table of forecast and actual: the forecast for {year} is taken as the plan and the "
                      f"months before {year} as the history.")
+    budget, spread_note = spread_annual_budget(budget)
+    if spread_note:
+        notes.append(spread_note)
     repeated = int(budget.duplicated(["department", "cost_center", "account", "month"], keep=False).sum())
     if repeated > max(20, len(budget) // 20):
         notes.append(f"{repeated:,} of {len(budget):,} lines share a department, cost center, account and month, "
@@ -353,6 +356,61 @@ def build_tables(sheets, plan, plan_year=None):
             history = history[history.month < f"{year}-01"]
         history = history.groupby(["department", "account", "type", "month"], as_index=False)[
             ["forecast_usd", "actual_usd"]].sum()
+        if posted_once_a_year(history, "forecast_usd"):
+            history = spread_annual_forecast(history)
+            notes.append("The forecast in the history is posted once a year: it was spread over the months by "
+                         "each account's own pattern in its other years (evenly where there is no other year).")
         if history.month.nunique() < 12:
             notes.append(f"Only {history.month.nunique()} months of history: an account needs 12 to be judged.")
     return budget, subtotals, assumptions, history, public, notes
+
+
+# ---------- budgets posted once a year ----------
+
+def posted_once_a_year(table, column, keys=("department", "account")):
+    """True when, for most accounts, only one month a year holds a value in the column (the rest are 0)."""
+    t = table[pd.to_numeric(table[column], errors="coerce").fillna(0) != 0]
+    if table.month.nunique() < 12 or t.empty:
+        return False
+    months_with_value = t.groupby([*keys, t.month.str[:4]]).month.nunique()
+    return len(months_with_value) >= 10 and float((months_with_value <= 1).mean()) > 0.8
+
+
+def spread_annual_budget(budget):
+    """A plan posted once a year becomes the same amount in every month of the plan. Returns (budget, note)."""
+    line = ["department", "cost_center", "account"]
+    if not posted_once_a_year(budget, "amount_usd", keys=line):
+        return budget, None
+    months = sorted(budget.month.unique())
+    amount = pd.to_numeric(budget.amount_usd, errors="coerce").fillna(0)
+    totals = budget.assign(amount_usd=amount).groupby(line + ["type", "paid_in"], as_index=False).amount_usd.sum()
+    totals = totals[totals.amount_usd != 0]
+    spread = totals.merge(pd.DataFrame({"month": months}), how="cross")
+    spread["amount_usd"] = spread.amount_usd / len(months)
+    spread = spread[["department", "cost_center", "account", "type", "paid_in", "month", "amount_usd"]]
+    return spread.reset_index(drop=True), (
+        f"The budget is posted once a year: each account's total was spread evenly over the {len(months)} "
+        "months, so the month-by-month checks have nothing to say about its timing.")
+
+
+def spread_annual_forecast(history):
+    """Spread each year's forecast over its months by the account's own pattern in the other years.
+
+    A month's own actual never shapes its own forecast; where an account has no other year, the spread
+    is even over the months it has.
+    """
+    h = history.copy()
+    year = h.month.str[:4]
+    by_year = [h.department, h.account, year]
+    annual = h.groupby(by_year).forecast_usd.transform("sum")
+    total = h.groupby(by_year).actual_usd.transform("sum")
+    share = (h.actual_usd / total).where(total > 0)
+    by_month = [h.department, h.account, h.month.str[5:]]
+    other_years = share.groupby(by_month).transform("count") - share.notna().astype(int)
+    others = ((share.groupby(by_month).transform("sum") - share.fillna(0)) / other_years).clip(lower=0)
+    others = others.where(other_years > 0)
+    norm = others.groupby(by_year).transform("sum")
+    weight = (others / norm).where(norm > 0)
+    weight = weight.fillna(1 / h.groupby(by_year).month.transform("count"))
+    h["forecast_usd"] = annual * weight
+    return h

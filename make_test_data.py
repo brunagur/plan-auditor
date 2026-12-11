@@ -9,7 +9,7 @@ Two uses:
 The example files:
 
   budget_fy2027.xlsx         the plan to review (sheets: Budget, Subtotals, Assumptions)
-  history_24m.xlsx           forecast vs actual, January 2025 to December 2026
+  history_36m.xlsx           forecast vs actual, January 2024 to December 2026
   public_figures.csv         the latest published figures for the assumptions check (real, with sources)
   planted_problems.csv       the answer key: the 20 problems planted on purpose
 
@@ -27,8 +27,15 @@ DEMO_TYPICAL_MISS = 0.06  # a regular account misses its monthly forecast by abo
 OUT = Path(__file__).resolve().parent / "data"
 
 PLAN_MONTHS = [f"2027-{m:02d}" for m in range(1, 13)]
-HISTORY_MONTHS = [f"{y}-{m:02d}" for y in (2025, 2026) for m in range(1, 13)]
+TEST_HISTORY_YEARS = (2025, 2026)          # the random test files: 24 months (what the fair test measured)
+EXAMPLE_HISTORY_YEARS = (2024, 2025, 2026)  # the example company: 36 months (what the app recommends)
+HISTORY_MONTHS = [f"{y}-{m:02d}" for y in TEST_HISTORY_YEARS for m in range(1, 13)]
+GROWTH = {2024: 0.88, 2025: 0.92, 2026: 0.96}  # each year's forecast as a share of the 2027 plan
 SERIES = ["department", "cost_center", "account"]
+
+
+def history_months(years):
+    return [f"{y}-{m:02d}" for y in years for m in range(1, 13)]
 
 # department -> cost centers, and account -> (type, monthly base in USD per cost center, paid in)
 # A negative base is a rebate: it reduces revenue (customer rebates) or cost (supplier rebates).
@@ -219,21 +226,22 @@ def build_plan(rng):
     return pd.DataFrame(rows), usual_by_month
 
 
-def company_wide_movement(rng):
+def company_wide_movement(rng, months=None):
     """What moved every department at once, month by month.
 
     Small monthly swings, plus one stretch of 6 to 10 months when the whole company ran 4% to 6%
     above or below forecast: the mark a price shock or a currency move leaves on the books.
     """
-    movement = rng.normal(0, 0.015, len(HISTORY_MONTHS))
+    months = months or HISTORY_MONTHS
+    movement = rng.normal(0, 0.015, len(months))
     length = int(rng.integers(6, 11))
-    start = int(rng.integers(0, len(HISTORY_MONTHS) - length + 1))
+    start = int(rng.integers(0, len(months) - length + 1))
     movement[start:start + length] += rng.choice([-1, 1]) * rng.uniform(0.04, 0.06)
     return movement
 
 
-def build_history(rng, usual_by_month, typical_miss, macro, biases):
-    """24 months of forecast vs actual for every department account.
+def build_history(rng, usual_by_month, typical_miss, macro, biases, months=None):
+    """Forecast vs actual for every department account, month by month (24 months unless told otherwise).
 
     typical_miss  how far a regular account lands from its monthly forecast, on average (0.06 = 6%)
     macro         whether a company-wide movement is added on top
@@ -242,20 +250,21 @@ def build_history(rng, usual_by_month, typical_miss, macro, biases):
     The random draws are made in the same order whatever the settings, so the same seed gives the
     same luck at every noise level and with or without the company-wide movement.
     """
+    months = months or HISTORY_MONTHS
     spread = typical_miss * np.sqrt(np.pi / 2)  # the standard deviation that gives that average miss
-    movement = company_wide_movement(rng) * (1 if macro else 0)
+    movement = company_wide_movement(rng, months) * (1 if macro else 0)
     rows = []
     for (department, account), usual in usual_by_month.items():
         kind = COMPANY[department]["accounts"][account][0]
         bias = biases.get((department, account), 0.0)
         follows = rng.uniform(0.5, 1.5)  # how strongly this account follows the company-wide movement
-        luck = rng.normal(0, 1, len(HISTORY_MONTHS))
-        forecast_wobble = rng.normal(0, 0.02, len(HISTORY_MONTHS))
-        for t, month in enumerate(HISTORY_MONTHS):
+        luck = rng.normal(0, 1, len(months))
+        forecast_wobble = rng.normal(0, 0.02, len(months))
+        for t, month in enumerate(months):
             base = usual[int(month[5:]) - 1]
             if base == 0:
                 continue  # nothing planned and nothing spent that month
-            growth = 0.92 if month.startswith("2025") else 0.96
+            growth = GROWTH.get(int(month[:4]), 0.96)
             forecast = base * growth * (1 + forecast_wobble[t])
             actual = forecast * (1 + bias + follows * movement[t] + spread * noise_factor(account) * luck[t])
             rows.append({
@@ -393,7 +402,7 @@ def build_subtotals(df, plants):
     return sub, notes
 
 
-def answer_key(df, line_notes, sub_notes, biases, assumptions, planted_assumptions):
+def answer_key(df, line_notes, sub_notes, biases, assumptions, planted_assumptions, history_length=24):
     """One row per planted problem. "kind" and "key" are written the way the checks write them."""
     rows = []
     for tag in ["F1", "F2", "F3", "F7", "F8", "F9", "F10", "F11", "F12", "F13"]:
@@ -412,7 +421,7 @@ def answer_key(df, line_notes, sub_notes, biases, assumptions, planted_assumptio
     for n, ((department, account), bias) in enumerate(biases.items(), start=1):
         side = "above" if bias > 0 else "below"
         rows.append((f"B{n}", "Past forecasts", "bias", f"Actual runs {abs(bias):.0%} {side} the forecast",
-                     f"{department} / {account}", "History sheet, all 24 months", "", None, bias))
+                     f"{department} / {account}", f"History sheet, all {history_length} months", "", None, bias))
     n = 0
     for name, plan, public, unit, _source in assumptions:
         if name in planted_assumptions:
@@ -433,8 +442,10 @@ def history_rng(seed):
     return np.random.default_rng([seed, 2])
 
 
-def build_case(seed, typical_miss=DEMO_TYPICAL_MISS, macro=True, random_plants=True):
+def build_case(seed, typical_miss=DEMO_TYPICAL_MISS, macro=True, random_plants=True,
+               history_years=TEST_HISTORY_YEARS):
     """One complete test file in memory: plan, subtotals, assumptions, history and the answer key."""
+    months = history_months(history_years)
     rng = np.random.default_rng([seed, 1])
     clean, usual_by_month = build_plan(rng)
     if random_plants:
@@ -447,7 +458,7 @@ def build_case(seed, typical_miss=DEMO_TYPICAL_MISS, macro=True, random_plants=T
 
     budget, line_notes = plant_line_problems(clean, plants)
     subtotals, sub_notes = build_subtotals(budget, plants)
-    key = answer_key(budget, line_notes, sub_notes, biases, assumption_table, planted_assumptions)
+    key = answer_key(budget, line_notes, sub_notes, biases, assumption_table, planted_assumptions, len(months))
     assumptions = pd.DataFrame([(n, p, u) for n, p, _s, u, _src in assumption_table],
                                columns=["assumption", "plan_value", "unit"])
     if random_plants:
@@ -455,7 +466,7 @@ def build_case(seed, typical_miss=DEMO_TYPICAL_MISS, macro=True, random_plants=T
     else:
         figures = [(n, s, u, src, *PUBLIC_FIGURES[n]) for n, _p, s, u, src in assumption_table]
     public = pd.DataFrame(figures, columns=["assumption", "public_value", "unit", "source", "as_of", "link"])
-    history = build_history(history_rng(seed), usual_by_month, typical_miss, macro, biases)
+    history = build_history(history_rng(seed), usual_by_month, typical_miss, macro, biases, months)
     return {"budget": budget.drop(columns="_tag"), "subtotals": subtotals, "assumptions": assumptions,
             "public": public, "history": history, "key": key,
             "usual_by_month": usual_by_month, "biases": biases}
@@ -471,7 +482,7 @@ def widen(sheet):
 
 
 def main():
-    case = build_case(DEMO_SEED, random_plants=False)
+    case = build_case(DEMO_SEED, random_plants=False, history_years=EXAMPLE_HISTORY_YEARS)
     OUT.mkdir(exist_ok=True)
     with pd.ExcelWriter(OUT / "budget_fy2027.xlsx", engine="openpyxl") as writer:
         case["budget"].to_excel(writer, sheet_name="Budget", index=False)
@@ -479,7 +490,7 @@ def main():
         case["assumptions"].to_excel(writer, sheet_name="Assumptions", index=False)
         for sheet in writer.sheets.values():
             widen(sheet)
-    with pd.ExcelWriter(OUT / "history_24m.xlsx", engine="openpyxl") as writer:
+    with pd.ExcelWriter(OUT / "history_36m.xlsx", engine="openpyxl") as writer:
         case["history"].to_excel(writer, sheet_name="History", index=False)
         widen(writer.sheets["History"])
     case["public"].to_csv(OUT / "public_figures.csv", index=False)

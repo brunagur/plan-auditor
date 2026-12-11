@@ -65,7 +65,7 @@ def test_one_budget_vs_actual_table_gives_plan_and_history():
 
 
 def test_example_files_read_the_same_through_the_flexible_reader():
-    files = [open(ROOT / "data" / name, "rb") for name in ("budget_fy2027.xlsx", "history_24m.xlsx", "public_figures.csv")]
+    files = [open(ROOT / "data" / name, "rb") for name in ("budget_fy2027.xlsx", "history_36m.xlsx", "public_figures.csv")]
     tables, plan, _sheets = report.read_upload(files)
     assert {k for k, v in plan.items() if v} == {"budget", "history", "subtotals", "assumptions", "public"}
     budget, subtotals, assumptions, history, public, notes = tables
@@ -77,7 +77,7 @@ def test_wide_budget_with_other_names_and_csv_history(example_budget):
     wide = example_budget.pivot_table(index=["department", "account"], columns="month", values="amount_usd",
                                       aggfunc="sum").reset_index()
     wide.columns = ["Dept", "Line item"] + [pd.Timestamp(m + "-01").strftime("%b-%y") for m in wide.columns[2:]]
-    history = (pd.read_excel(ROOT / "data" / "history_24m.xlsx")
+    history = (pd.read_excel(ROOT / "data" / "history_36m.xlsx")
                .rename(columns={"department": "Division", "account": "GL Account", "month": "Period",
                                 "forecast_usd": "Forecast", "actual_usd": "Actuals"}).drop(columns="type"))
     tables, plan, _ = report.read_upload([_xlsx(wide, ["FY27 Plan"]), _csv(history, "history.csv")])
@@ -86,8 +86,30 @@ def test_wide_budget_with_other_names_and_csv_history(example_budget):
     assert plan["history"]["columns"]["actual"] == "Actuals"
     budget, _, _, history_table, _, notes = tables
     assert sorted(budget.month.unique())[0] == "2027-01" and budget.month.nunique() == 12
-    assert history_table.month.nunique() == 24
+    assert history_table.month.nunique() == 36
     assert any("No subtotals sheet" in n for n in notes) and any("No assumptions sheet" in n for n in notes)
+
+
+def test_annual_budget_and_forecast_are_spread_over_the_months():
+    """A file that posts the budget once a year (one month holds it, the others are 0) is read as monthly."""
+    months = pd.period_range("2023-01", "2025-12", freq="M").strftime("%Y-%m")
+    rows = []
+    for d in ("Sales", "Ops"):
+        for a in ("Travel", "Rent", "Phones", "Repairs", "Fees", "Power"):
+            for i, m in enumerate(months):
+                season = 1.5 if m.endswith("-03") else 1.0
+                rows.append({"Dept": d, "Account": a, "Period": m,
+                             "Budget": 12000.0 if m.endswith("-01") else 0.0, "Actual": 1000.0 * season})
+    sheets = reader.read_workbook(_csv(pd.DataFrame(rows), "annual.csv"))
+    plan = reader.plan_reading(sheets)
+    budget, _s, _a, history, _p, notes = reader.build_tables(sheets, plan)
+    assert any("once a year" in n for n in notes)
+    assert budget.month.nunique() == 12 and (pd.to_numeric(budget.amount_usd) == 1000.0).all()
+    assert history.month.nunique() == 24 and (history.forecast_usd > 0).all()
+    march = history[history.month.str.endswith("-03")].forecast_usd
+    other = history[~history.month.str.endswith("-03")].forecast_usd
+    assert march.mean() > other.mean()  # the spread follows each account's own pattern
+    assert abs(history.groupby(["department", "account"]).forecast_usd.sum().iloc[0] - 24000.0) < 1e-6
 
 
 def test_bare_month_names_take_the_plan_year(example_budget):

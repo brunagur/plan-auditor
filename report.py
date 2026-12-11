@@ -209,7 +209,7 @@ def plan_vs_spent(budget, history):
 def example_review():
     budget, subtotals, assumptions = (pd.read_excel(DATA / "budget_fy2027.xlsx", sheet_name=sheet)
                                       for sheet in ("Budget", "Subtotals", "Assumptions"))
-    history = pd.read_excel(DATA / "history_24m.xlsx", sheet_name="History")
+    history = pd.read_excel(DATA / "history_36m.xlsx", sheet_name="History")
     public = pd.read_csv(DATA / "public_figures.csv")
     return build_review(EXAMPLE_LABEL, budget, subtotals, assumptions, history, public, example=True)
 

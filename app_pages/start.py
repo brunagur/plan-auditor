@@ -93,7 +93,7 @@ with st.expander("Check your own files", icon=":material/upload_file:"):
     with st.container(horizontal=True):
         st.download_button("Example budget", example_file("budget_fy2027.xlsx"), "budget_fy2027.xlsx",
                            icon=":material/download:", on_click="ignore", key="get_budget")
-        st.download_button("Example history", example_file("history_24m.xlsx"), "history_24m.xlsx",
+        st.download_button("Example history", example_file("history_36m.xlsx"), "history_36m.xlsx",
                            icon=":material/download:", on_click="ignore", key="get_history")
         st.download_button("Example public figures", example_file("public_figures.csv"),
                            "public_figures.csv", icon=":material/download:", on_click="ignore",
@@ -207,7 +207,7 @@ st.markdown(f"""
 | Task | By hand | With Plan Auditor |
 |---|---|---|
 | Re-add totals and look for duplicates | {you} line by line | {auto} every line |
-| Compare past forecasts with real spending | {you} one department at a time | {auto} 24 months at once |
+| Compare past forecasts with real spending | {you} one department at a time | {auto} {example['history_months']} months at once |
 | Look up the exchange rate, inflation, wages and interest | {you} on public websites | {auto} from a public figures file |
 | Work out what each gap costs | {you} in a side spreadsheet | {auto} in dollars |
 | Write the review memo | {you} from a blank page | {draft} you edit it |

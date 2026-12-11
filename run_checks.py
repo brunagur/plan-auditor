@@ -26,7 +26,7 @@ def score(findings, answer_key):
 
 def main():
     start = time.perf_counter()
-    findings, sizes = run_all(DATA / "budget_fy2027.xlsx", DATA / "history_24m.xlsx",
+    findings, sizes = run_all(DATA / "budget_fy2027.xlsx", DATA / "history_36m.xlsx",
                               DATA / "public_figures.csv")
     seconds = time.perf_counter() - start
 
