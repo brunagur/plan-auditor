@@ -90,6 +90,28 @@ def test_wide_budget_with_other_names_and_csv_history(example_budget):
     assert any("No subtotals sheet" in n for n in notes) and any("No assumptions sheet" in n for n in notes)
 
 
+def test_hebrew_headers_months_and_text_numbers():
+    """An Israeli company's export: Hebrew column names, Hebrew month names, amounts typed with ₪ and commas."""
+    months = ["ינואר 2027", "פברואר 2027", "מרץ 2027"]
+    budget = pd.DataFrame([{"מחלקה": d, "מרכז עלות": "מרכז", "חשבון": a, "סוג": t, "מטבע": "ILS",
+                            "חודש": m, "תקציב": 1500.0}
+                           for d, a, t in (("מכירות", "נסיעות", "הוצאה"), ("מכירות", "הכנסות ממכירות", "הכנסה"))
+                           for m in months])
+    history = pd.DataFrame([{"מחלקה": "מכירות", "חשבון": "נסיעות", "חודש": f"{m} 2026", "תחזית": "₪1,200",
+                             "בפועל": "(1,300)" if i == 0 else "1,250"}
+                            for i, m in enumerate(["ינואר", "פברואר", "מרץ"])])
+    tables, plan, _ = report.read_upload([_xlsx([budget, history], ["תקציב 2027", "תחזית מול ביצוע"])])
+    assert plan["budget"]["columns"]["amount"] == "תקציב" and plan["budget"]["columns"]["paid_in"] == "מטבע"
+    assert plan["history"]["columns"] == {"department": "מחלקה", "account": "חשבון", "month": "חודש",
+                                          "forecast": "תחזית", "actual": "בפועל"}
+    b, _s, _a, h, _p, _notes = tables
+    assert sorted(b.month.unique()) == ["2027-01", "2027-02", "2027-03"]
+    assert set(b[b.account == "נסיעות"].type) == {"Cost"} and set(b[b.account != "נסיעות"].type) == {"Revenue"}
+    assert (b.paid_in == "ILS").all()
+    assert list(h.sort_values("month").actual_usd) == [-1300.0, 1250.0, 1250.0] and (h.forecast_usd == 1200.0).all()
+    assert reader.parse_month("אוגוסט 27") == "2027-08" and reader.parse_month("2027 דצמבר") == "2027-12"
+
+
 def test_annual_budget_and_forecast_are_spread_over_the_months():
     """A file that posts the budget once a year (one month holds it, the others are 0) is read as monthly."""
     months = pd.period_range("2023-01", "2025-12", freq="M").strftime("%Y-%m")

@@ -86,7 +86,7 @@ def reading_summary(plan):
 
 with st.expander("Check your own files", icon=":material/upload_file:"):
     st.markdown("Any layout works: Excel or CSV, one row per month or one column per month, your own column "
-                "names. The budget is the only part that is needed; history, subtotals, assumptions and "
+                "names in English or Hebrew. The budget is the only part that is needed; history, subtotals, assumptions and "
                 "public figures each switch on a check. For the history, 24 months is the minimum and 36 is "
                 "better: in the test, 36 months caught 86% of the biased accounts against 76% with 24. "
                 "Files are read in memory and never stored.")

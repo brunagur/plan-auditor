@@ -12,29 +12,40 @@ from datetime import datetime
 
 import pandas as pd
 
-# What each role may be called. Matching ignores case, spaces and punctuation.
+# What each role may be called, in English and in Hebrew. Matching ignores case, spaces and punctuation.
 SYNONYMS = {
-    "department": ["department", "dept", "division", "business unit", "bu", "function", "area", "segment"],
+    "department": ["department", "dept", "division", "business unit", "bu", "function", "area", "segment",
+                   "מחלקה", "אגף", "חטיבה", "יחידה עסקית"],
     "cost_center": ["cost center", "cost centre", "costcenter", "cc", "center", "centre", "team", "unit",
-                    "profit center", "location", "site", "region", "fund", "project"],
+                    "profit center", "location", "site", "region", "fund", "project",
+                    "מרכז עלות", "מרכז רווח", "צוות", "יחידה", "אתר", "פרויקט"],
     "account": ["account", "acct", "gl account", "gl", "line item", "line", "category", "expense", "expense type",
-                "item", "description", "nature", "subaccount"],
-    "type": ["type", "kind", "cost or revenue", "p&l line", "pl line", "class"],
-    "paid_in": ["paid in", "currency", "ccy", "cur", "curr", "fx"],
-    "month": ["month", "period", "date", "mth", "fiscal period", "yyyymm"],
+                "item", "description", "nature", "subaccount",
+                "חשבון", "סעיף", "סעיף תקציבי", "קטגוריה", "תיאור", "פריט"],
+    "type": ["type", "kind", "cost or revenue", "p&l line", "pl line", "class", "סוג"],
+    "paid_in": ["paid in", "currency", "ccy", "cur", "curr", "fx", "מטבע"],
+    "month": ["month", "period", "date", "mth", "fiscal period", "yyyymm", "חודש", "תקופה", "תאריך"],
     "amount": ["amount usd", "amount", "usd", "value", "budget", "plan", "planned", "fy", "total", "sum", "cost",
-               "spend", "amount in usd", "budget usd", "plan usd"],
-    "forecast": ["forecast usd", "forecast", "fcst", "budget", "plan", "planned", "expected", "estimate"],
-    "actual": ["actual usd", "actual", "actuals", "real", "spent", "spend", "realized", "realised", "ytd actual"],
+               "spend", "amount in usd", "budget usd", "plan usd",
+               "סכום", "תקציב", "תכנון", "תוכנית", "סכום בדולרים"],
+    "forecast": ["forecast usd", "forecast", "fcst", "budget", "plan", "planned", "expected", "estimate",
+                 "תחזית", "תקציב", "תכנון", "צפי"],
+    "actual": ["actual usd", "actual", "actuals", "real", "spent", "spend", "realized", "realised", "ytd actual",
+               "בפועל", "ביצוע"],
     "stated_total": ["stated total costs usd", "stated total", "subtotal", "total costs", "total", "department total",
-                     "total usd", "sum"],
-    "assumption": ["assumption", "parameter", "driver", "name", "item", "variable", "indicator"],
-    "plan_value": ["plan value", "plan", "value", "rate", "assumed", "budget value", "planned"],
-    "unit": ["unit", "units", "measure", "uom"],
+                     "total usd", "sum", "סהכ", "סיכום", "סך הכל", "סהכ הוצאות"],
+    "assumption": ["assumption", "parameter", "driver", "name", "item", "variable", "indicator",
+                   "הנחה", "פרמטר", "שם", "משתנה"],
+    "plan_value": ["plan value", "plan", "value", "rate", "assumed", "budget value", "planned",
+                   "ערך בתוכנית", "ערך", "שיעור", "תכנון"],
+    "unit": ["unit", "units", "measure", "uom", "יחידת מידה", "יחידות"],
     "public_value": ["public value", "public", "published", "official", "benchmark", "reference", "market",
-                     "actual", "latest"],
-    "source": ["source", "from", "publisher"],
+                     "actual", "latest", "ערך ציבורי", "ציבורי", "רשמי", "פורסם"],
+    "source": ["source", "from", "publisher", "מקור"],
 }
+# Words that say whether a line is a cost or revenue, in a "type" column.
+TYPE_WORDS = {"Cost": ("cost", "costs", "expense", "expenses", "opex", "spend", "הוצאה", "הוצאות", "עלות"),
+              "Revenue": ("revenue", "revenues", "income", "sales", "הכנסה", "הכנסות", "מכירות")}
 ROLES_BY_SHEET = {
     "budget": ["department", "cost_center", "account", "type", "paid_in", "month", "amount"],
     "history": ["department", "account", "type", "month", "forecast", "actual"],
@@ -47,11 +58,35 @@ NEEDED = {"budget": ["account", "amount"], "history": ["account", "forecast", "a
           "public": ["assumption", "public_value"]}
 MONTH_NAMES = {m.lower(): i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
-REVENUE_WORDS = ("revenue", "sales", "income", "turnover", "rebate")
+HEBREW_MONTHS = {m: i for i, m in enumerate(
+    ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"],
+    start=1)}
+REVENUE_WORDS = ("revenue", "sales", "income", "turnover", "rebate", "הכנסות", "הכנסה", "מכירות")
 
 
 def _norm(name):
-    return re.sub(r"[^a-z0-9&]+", " ", str(name).lower()).strip()
+    """Lower case, letters in any alphabet and digits only, single spaces."""
+    return re.sub(r"[^\w&]+", " ", str(name).lower()).replace("_", " ").strip()
+
+
+def _number(series):
+    """Numbers that arrive as text: '1,200', '$1,200', '₪1,200', '(1,200)' for a negative, '1 200'."""
+    if pd.api.types.is_numeric_dtype(series):
+        return series
+    text = series.astype(str).str.strip()
+    negative = text.str.match(r"^\(.*\)$")
+    cleaned = text.str.replace(r"[^\d.\-]", "", regex=True)
+    numbers = pd.to_numeric(cleaned.where(cleaned != ""), errors="coerce")
+    return numbers.where(~negative, -numbers.abs())
+
+
+def value_type(value, account=None):
+    """'Cost' or 'Revenue' from a type cell in English or Hebrew, else from the account name."""
+    word = _norm(value) if value is not None and not (isinstance(value, float) and pd.isna(value)) else ""
+    for kind, words in TYPE_WORDS.items():
+        if word in words:
+            return kind
+    return _value_type(account)
 
 
 def parse_month(value, default_year=None):
@@ -74,6 +109,13 @@ def parse_month(value, default_year=None):
             day, month = month, day
         if 1 <= month <= 12:
             return f"{int(m.group(3))}-{month:02d}"
+    for name, number in HEBREW_MONTHS.items():  # ינואר 2027, 2027 ינואר
+        if name in text:
+            year = re.search(r"\d{4}|\d{2}\b", text)
+            if year or default_year:
+                year = int(year.group()) if year else int(default_year)
+                return f"{year + 2000 if year < 100 else year}-{number:02d}"
+            return None
     m = re.fullmatch(r"(\d{4})[-/. ']*([a-z]{3})[a-z]*", text.lower())  # 2027 March, 2027-Mar
     if m and m.group(2) in MONTH_NAMES:
         return f"{int(m.group(1))}-{MONTH_NAMES[m.group(2)]:02d}"
@@ -259,8 +301,7 @@ def build_tables(sheets, plan, plan_year=None):
         "month": table[cols["month"]].map(parse_month),
         "amount_usd": table[cols["amount"]],
     })
-    budget["type"] = budget["type"].astype(str).str.strip().str.capitalize().where(
-        lambda t: t.isin(["Cost", "Revenue"]), budget["account"].map(_value_type))
+    budget["type"] = [value_type(t, a) for t, a in zip(budget["type"], budget["account"])]
     budget["paid_in"] = budget["paid_in"].astype(str).str.upper().str.strip()
     for column in ("department", "cost_center", "account"):
         budget[column] = budget[column].astype(str).str.strip()
@@ -301,7 +342,7 @@ def build_tables(sheets, plan, plan_year=None):
     else:
         subtotals = pd.DataFrame({"department": table[cols["department"]].astype(str).str.strip(),
                                   "month": table[cols["month"]].map(parse_month),
-                                  "stated_total_costs_usd": pd.to_numeric(table[cols["stated_total"]], errors="coerce")})
+                                  "stated_total_costs_usd": _number(table[cols["stated_total"]])})
         subtotals = subtotals.dropna().reset_index(drop=True)
 
     # Assumptions and public figures
@@ -310,14 +351,14 @@ def build_tables(sheets, plan, plan_year=None):
         assumptions = pd.DataFrame(columns=["assumption", "plan_value", "unit"])
     else:
         assumptions = pd.DataFrame({"assumption": table[cols["assumption"]].astype(str).str.strip(),
-                                    "plan_value": pd.to_numeric(table[cols["plan_value"]], errors="coerce"),
+                                    "plan_value": _number(table[cols["plan_value"]]),
                                     "unit": table[cols["unit"]].astype(str).str.strip() if "unit" in cols else ""})
         assumptions = assumptions.dropna(subset=["plan_value"]).reset_index(drop=True)
     table, cols = take("public")
     public = None
     if table is not None and len(assumptions):
         public = pd.DataFrame({"assumption": table[cols["assumption"]].astype(str).str.strip(),
-                               "public_value": pd.to_numeric(table[cols["public_value"]], errors="coerce")})
+                               "public_value": _number(table[cols["public_value"]])})
         for extra in ("source", "as_of", "link"):
             if extra in table.columns:
                 public[extra] = table[extra]
@@ -344,10 +385,11 @@ def build_tables(sheets, plan, plan_year=None):
         history = pd.DataFrame({
             "department": table[cols["department"]] if "department" in cols else table[cols["account"]],
             "account": table[cols["account"]],
-            "type": table[cols["type"]] if "type" in cols else table[cols["account"]].map(_value_type),
+            "type": [value_type(t, a) for t, a in zip(table[cols["type"]], table[cols["account"]])]
+            if "type" in cols else table[cols["account"]].map(_value_type),
             "month": table[cols["month"]].map(parse_month),
-            "forecast_usd": pd.to_numeric(table[cols["forecast"]], errors="coerce"),
-            "actual_usd": pd.to_numeric(table[cols["actual"]], errors="coerce"),
+            "forecast_usd": _number(table[cols["forecast"]]),
+            "actual_usd": _number(table[cols["actual"]]),
         })
         for column in ("department", "account"):
             history[column] = history[column].astype(str).str.strip()
