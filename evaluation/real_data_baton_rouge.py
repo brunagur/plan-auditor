@@ -29,6 +29,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import checks  # noqa: E402
+import reader  # noqa: E402
 import report  # noqa: E402
 
 CHARACTERS = ["PERSONAL SERVICES", "EMPLOYEE BENEFITS", "SUPPLIES", "CONTRACTUAL SERVICES"]
@@ -62,21 +63,14 @@ def history_for(monthly, years, spread="seasonal"):
     full = h.groupby(["department", "account"]).filter(
         lambda g: (g.budget > 0).all() and g.month.nunique() == 12 * len(years) and
         len(g) == 12 * len(years))
-    if spread == "even":
-        forecast = full.budget / 12
-    else:
-        # Each month's share of the year, taken from the account's OTHER years in the window, so a month's
-        # own actual never shapes its own forecast. Shares are then rescaled to add up to the year's budget.
-        year_total = full.groupby(["department", "account", "year"]).actual.transform("sum")
-        share = (full.actual / year_total).where(year_total > 0)
-        month_number = full.month.str[-2:]
-        by_month = [full.department, full.account, month_number]
-        others = ((share.groupby(by_month).transform("sum") - share.fillna(0))
-                  / (share.groupby(by_month).transform("count") - share.notna().astype(int)))
-        others = others.clip(lower=0).fillna(1 / 12)
-        forecast = full.budget * others / others.groupby([full.department, full.account, full.year]).transform("sum")
-    return pd.DataFrame({"department": full.department, "account": full.account, "type": "Cost",
-                         "month": full.month, "forecast_usd": forecast, "actual_usd": full.actual})
+    history = pd.DataFrame({"department": full.department, "account": full.account, "type": "Cost",
+                            "month": full.month, "forecast_usd": full.budget / 12, "actual_usd": full.actual})
+    if spread == "seasonal":
+        # The app's own rule for budgets posted once a year: each month's share of the year comes from the
+        # account's OTHER years, so a month's own actual never shapes its own forecast.
+        history["forecast_usd"] = full.budget.where(full.month.str.endswith("-01"), 0.0)
+        history = reader.spread_annual_forecast(history)
+    return history
 
 
 def test_year_gaps(monthly, year=TEST_YEAR):

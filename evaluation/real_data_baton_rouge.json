@@ -417,7 +417,7 @@
    "history_months": 72,
    "accounts_judged": 154,
    "history_lines": 11088,
-   "seconds": 0.2
+   "seconds": 0.1
   },
   "seasonal \u00b7 36 months (2021-2023) \u00b7 hidden year 2024": {
    "flagged": {
@@ -2213,7 +2213,7 @@
    "history_months": 84,
    "accounts_judged": 154,
    "history_lines": 12936,
-   "seconds": 0.2
+   "seconds": 0.1
   }
  },
  "through_the_app": {
