@@ -61,6 +61,8 @@ pip install -r requirements.txt
 streamlit run streamlit_app.py
 ```
 
+The public copy runs on Streamlit Community Cloud, which puts an app to sleep after a stretch without visitors. The first visitor after that sees a wake-up button and waits about a minute.
+
 | File | Purpose |
 |---|---|
 | `checks.py` | The three checks, pure calculation |
