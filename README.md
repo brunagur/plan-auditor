@@ -4,6 +4,8 @@
 
 **A second pair of eyes on a budget, before it is approved.**
 
+Live app: https://brunagur-plan-auditor-streamlit-app-pxodiy.streamlit.app (example company included; your own files are read in memory and never stored).
+
 Plan Auditor reads every line of an annual budget, checks it three ways, and shows the finance team where to look first, ranked by money. Code does every calculation. AI only writes the review memo, and code rejects any draft that contains a number not found in the results.
 
 ![Review screen](screenshots/review.png)
