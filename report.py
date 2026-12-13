@@ -239,7 +239,13 @@ def describe(finding, review):
         return f"{department} · {account}", detail
     if finding.kind == "assumption":
         row = next(r for r in review["assumptions"] if r["assumption"] == finding.key)
-        return finding.key, f"Plan {row['plan_value']:g}, public figure {row['public_value']:g}"
+        unit = "%" if "%" in str(row.get("unit", "")) else ""
+        detail = f"Plan {row['plan_value']:g}{unit}, public figure {row['public_value']:g}{unit}"
+        if row.get("amount") is not None and row["amount"] == row["amount"]:
+            what = "operating profit" if row["unit"] == "ILS per USD" else "payroll"
+            sign = "−" if row["amount"] < 0 else "+"
+            detail += f" · {what} {sign}{money(abs(row['amount']))} at the public figure"
+        return finding.key, detail
     return finding.problem, f"{finding.key} · {finding.where}"
 
 

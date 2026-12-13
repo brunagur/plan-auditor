@@ -90,3 +90,26 @@ def test_assumption_without_a_unit_takes_the_unit_of_the_public_figure():
     rows = {r["assumption"]: r for r in checks.compare_assumptions(assumptions, public, budget)}
     assert rows["Shekels per dollar"]["differs"] is True   # 12% apart: far beyond the 2% tolerance
     assert rows["Wage growth"]["differs"] is False         # a tenth of a point apart
+
+
+def test_subtotal_gap_caused_by_a_flagged_line_is_not_counted_twice():
+    """A 10x typo makes the department's total not add up: the total is reported, but the money is counted once."""
+    months = [f"2027-{m:02d}" for m in range(1, 13)]
+    lines = []
+    for account, amount in (("Rent", 1000.0), ("Travel", 200.0)):
+        for m in months:
+            lines.append({"department": "Sales", "cost_center": "EMEA", "account": account, "type": "Cost",
+                          "paid_in": "USD", "month": m, "amount_usd": amount})
+    budget = pd.DataFrame(lines)
+    budget.loc[(budget.account == "Travel") & (budget.month == "2027-09"), "amount_usd"] = 2000.0  # an extra zero
+    subtotals = pd.DataFrame({"department": "Sales", "month": months, "stated_total_costs_usd": 1200.0})
+    found = checks.check_file(*checks.prepare(budget, subtotals))
+    large = [f for f in found if f["kind"] == "large"]
+    subtotal = [f for f in found if f["kind"] == "subtotal"]
+    assert len(large) == 1 and "extra zero" in large[0]["note"] and large[0]["amount_usd"] == 1800.0
+    assert len(subtotal) == 1 and subtotal[0]["amount_usd"] is None and "fix those" in subtotal[0]["note"]
+    # A total that is off on its own keeps its amount.
+    subtotals.loc[subtotals.month == "2027-03", "stated_total_costs_usd"] = 1250.0
+    found = checks.check_file(*checks.prepare(budget, subtotals))
+    march = [f for f in found if f["kind"] == "subtotal" and f["key"].endswith("2027-03")][0]
+    assert march["amount_usd"] == 50.0

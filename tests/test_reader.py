@@ -191,5 +191,7 @@ def test_messy_sheet_title_rows_total_rows_notes_and_blank_columns():
     # The rows a person sees in Excel: 'Travel' is on row 4, 'Total Sales' on row 6, 'Power' on row 8.
     assert set(budget[budget.account == "Travel"].row) == {4} and set(budget[budget.account == "Power"].row) == {8}
     assert set(subtotals[subtotals.department == "Sales"].row) == {6} and set(subtotals.sheet) == {"Budget sheet"}
+    # Excel cells: the blank column D was dropped, yet March is still column G.
+    assert set(budget[budget.account == "Travel"].cell) == {"E4", "F4", "G4"}
     found = checks.check_file(*checks.prepare(budget, subtotals))
-    assert [f for f in found if f["kind"] == "subtotal"][0]["where"] == "Budget sheet, row 6"
+    assert [f for f in found if f["kind"] == "subtotal"][0]["where"] == "Budget sheet, cell G6"

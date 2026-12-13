@@ -15,6 +15,7 @@ Every check returns a list of findings. A finding is a dict with:
   note        one sentence with the numbers behind the finding
 """
 import math
+import re
 
 import numpy as np
 import pandas as pd
@@ -47,11 +48,15 @@ def prepare(budget, subtotals):
     if "row" not in budget.columns:  # the reader keeps the row of the file; a plain table counts from the top
         budget["row"] = budget.index + 2  # the row a person sees in the spreadsheet
     budget["amount"] = pd.to_numeric(budget["amount_usd"], errors="coerce")
+    if "cell" not in budget.columns:
+        budget["cell"] = None
     subtotals = subtotals.copy()
     if "row" not in subtotals.columns:
         subtotals["row"] = subtotals.index + 2
     if "sheet" not in subtotals.columns:
         subtotals["sheet"] = "Subtotals sheet"
+    if "cell" not in subtotals.columns:
+        subtotals["cell"] = None
     return budget, subtotals
 
 
@@ -81,9 +86,30 @@ def _line_key(r):
     return f"{r.department} / {r.cost_center} / {r.account} / {r.month}"
 
 
-def _rows(rows):
-    rows = [int(r) for r in rows]
-    return "Budget sheet, row " + str(rows[0]) if len(rows) == 1 else "Budget sheet, rows " + " and ".join(map(str, rows))
+def _at(row, cell=None):
+    """'cell N22' when the reader knew the column, else 'row 22'."""
+    return f"cell {cell}" if isinstance(cell, str) and cell else f"row {int(row)}"
+
+
+def _rows(rows, cells=None):
+    cells = list(cells) if cells is not None else [None] * len(rows)
+    ats = [_at(r, c) for r, c in zip(rows, cells)]
+    if len(ats) == 1:
+        return "Budget sheet, " + ats[0]
+    word = "cells" if all(a.startswith("cell ") for a in ats) else "rows"
+    return f"Budget sheet, {word} " + " and ".join(a.split(" ", 1)[1] for a in ats)
+
+
+def _text_number(value):
+    """The number inside text such as '12,300', '₪ 9,800' or '(1,200)'; None when there is none."""
+    text = str(value).strip()
+    negative = text.startswith("(") and text.endswith(")") or text.startswith("-")
+    digits = re.sub(r"[^\d.]", "", text)
+    try:
+        number = float(digits)
+    except ValueError:
+        return None
+    return -number if negative else number
 
 
 # ---------- check 1: file errors ----------
@@ -91,24 +117,36 @@ def _rows(rows):
 def check_file(budget, subtotals):
     out = []
     check = "File errors"
+    # What each line problem does to its department's monthly sum, so a subtotal that is off by exactly
+    # that much is not counted as a second problem: (department, month, effect on stated minus summed, place).
+    effects = []
     is_text = budget.amount_usd.map(lambda v: isinstance(v, str))
     is_blank = budget.amount_usd.isna()
     usual = budget.groupby(LINE[:3]).amount.transform("median")
 
     for r in budget[is_blank].itertuples():
-        out.append(_finding(check, "blank", "Amount left blank", _line_key(r), _rows([r.row]), usual[r.Index],
+        out.append(_finding(check, "blank", "Amount left blank", _line_key(r), _rows([r.row], [r.cell]), usual[r.Index],
                             f"The account's usual month is ${abs(usual[r.Index]):,.0f}."))
+        if pd.notna(usual[r.Index]):
+            effects.append((r.department, r.month, float(usual[r.Index]), _at(r.row, r.cell)))
     for r in budget[is_text].itertuples():
         out.append(_finding(check, "text", "Amount typed as text, so it is not summed", _line_key(r),
-                            _rows([r.row]), usual[r.Index],
+                            _rows([r.row], [r.cell]), usual[r.Index],
                             f"The cell holds the text '{r.amount_usd}', not a number."))
+        inside = _text_number(r.amount_usd)
+        value = inside if inside is not None else usual[r.Index]
+        if pd.notna(value):
+            effects.append((r.department, r.month, float(value), _at(r.row, r.cell)))
 
     repeated = budget[budget.duplicated(LINE, keep=False)]
     for _, g in repeated.groupby(LINE, sort=False):
         first = g.iloc[0]
-        extra = first.amount * (len(g) - 1) if pd.notna(first.amount) else None
-        out.append(_finding(check, "duplicate", "Line counted twice", _line_key(first), _rows(g.row), extra,
+        # The money at stake is what the later copies add to the sum (copies are not always identical).
+        extra = g.amount.iloc[1:].sum() if g.amount.notna().all() else None
+        out.append(_finding(check, "duplicate", "Line counted twice", _line_key(first), _rows(g.row, g.cell), extra,
                             f"The same department, cost center, account and month appear {len(g)} times."))
+        if extra is not None:
+            effects.append((first.department, first.month, -float(extra), _rows(g.row, g.cell).split(", ", 1)[1]))
 
     all_months = sorted(budget.month.unique())
     once = budget.drop_duplicates(LINE)
@@ -132,6 +170,8 @@ def check_file(budget, subtotals):
                                     f"{department} / {center} / {account} / {month}",
                                     f"Budget sheet, after row {after_row}", numbers.amount.median(),
                                     f"The account has {len(have)} of {len(all_months)} months."))
+                if pd.notna(numbers.amount.median()):
+                    effects.append((department, month, float(numbers.amount.median()), f"after row {after_row}"))
         values = numbers.amount.to_numpy(float)
         own_sign = len(values) >= MIN_MONTHS_FOR_SIGN
         for i, r in enumerate(numbers.itertuples()):
@@ -142,8 +182,9 @@ def check_file(budget, subtotals):
             size = float(np.median(np.abs(others))) if len(others) else float("nan")
             if r.amount * reference < 0:
                 usual = math.copysign(size, reference) if size == size else reference
-                out.append(_finding(check, "sign", "Sign flipped", _line_key(r), _rows([r.row]), 2 * r.amount,
+                out.append(_finding(check, "sign", "Sign flipped", _line_key(r), _rows([r.row], [r.cell]), 2 * r.amount,
                                     f"Entered as {r.amount:,.0f}; the usual amount is around {usual:,.0f}."))
+                effects.append((department, r.month, float(usual - r.amount), _at(r.row, r.cell)))
                 continue
             if len(values) < MIN_MONTHS_TO_JUDGE or not size > 0:
                 continue
@@ -151,10 +192,14 @@ def check_file(budget, subtotals):
             limit = max(LARGE_AMOUNT_FACTOR, math.exp(LARGE_AMOUNT_SPREADS * (0.0 if np.isnan(spread) else spread)))
             times = abs(r.amount) / size
             if times > limit:
+                note = (f"Entered as {r.amount:,.0f}; the other months are around "
+                        f"{math.copysign(size, r.amount):,.0f}.")
+                if 9 <= times <= 11:
+                    note += f" Looks like an extra zero: {r.amount:,.0f} for {r.amount / 10:,.0f}."
                 out.append(_finding(check, "large", f"Amount about {times:.0f} times the usual month",
-                                    _line_key(r), _rows([r.row]), abs(r.amount) - size,
-                                    f"Entered as {r.amount:,.0f}; the other months are around "
-                                    f"{math.copysign(size, r.amount):,.0f}."))
+                                    _line_key(r), _rows([r.row], [r.cell]), abs(r.amount) - size, note))
+                effects.append((department, r.month, float(math.copysign(size, r.amount) - r.amount),
+                                _at(r.row, r.cell)))
 
     # A spreadsheet sum skips blanks and text, so the stated subtotal is compared with that same sum.
     # A department's stated total may cover its costs only or all its lines (costs and revenue): either is fine.
@@ -167,10 +212,24 @@ def check_file(budget, subtotals):
         if abs(gap_all) < abs(gap):
             gap = gap_all
         if abs(gap) > 1:
+            note = (f"Stated {s.stated_total_costs_usd:,.0f}; the lines add up to "
+                    f"{s.stated_total_costs_usd - gap:,.0f}.")
+            same = [(effect, place) for d, m, effect, place in effects if d == s.department and m == s.month]
+            explained = sum(effect for effect, _ in same)
+            amount = gap
+            if same and abs(gap - explained) <= max(1.0, 0.01 * abs(gap)):
+                # The whole gap is the line problems above: the same money, not a second problem.
+                amount = None
+                places = ", ".join(place for _, place in same)
+                note += (f" The whole gap is the line problem{'s' if len(same) > 1 else ''} above ({places}): "
+                         "fix those and this total adds up, so no extra amount is counted here.")
+            elif same and abs(gap - explained) < abs(gap):
+                amount = gap - explained
+                places = ", ".join(place for _, place in same)
+                note += (f" ${abs(explained):,.0f} of the gap is the line problem{'s' if len(same) > 1 else ''} "
+                         f"above ({places}); ${abs(gap - explained):,.0f} is not explained.")
             out.append(_finding(check, "subtotal", "Subtotal does not add up", f"{s.department} / {s.month}",
-                                f"{s.sheet}, row {s.row}", gap,
-                                f"Stated {s.stated_total_costs_usd:,.0f}; the lines add up to "
-                                f"{s.stated_total_costs_usd - gap:,.0f}."))
+                                f"{s.sheet}, {_at(s.row, s.cell)}", amount, note))
     return out
 
 
