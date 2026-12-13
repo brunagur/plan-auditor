@@ -43,13 +43,22 @@ READER_STAMP = reader.code_stamp()  # a new reader must not be served the sheets
 
 
 @st.cache_data(show_spinner=False)
-def read_sheets(name, data, stamp=READER_STAMP):
+def _read_sheets(name, data, stamp=READER_STAMP):
     """The sheets of one uploaded file, cached on its bytes (and on the reader's code) so a rerun does not
-    read it again."""
+    read it again. The Excel column letters travel beside the tables: the cache pickles them, and a table's
+    attrs do not survive pickling in every pandas version."""
     import io
     file = io.BytesIO(data)
     file.name = name
-    return reader.read_workbook(file)
+    book = reader.read_workbook(file)
+    return book, {sheet: reader.column_letters(table) for sheet, table in book.items()}
+
+
+def read_sheets(name, data):
+    book, letters = _read_sheets(name, data)
+    for sheet, table in book.items():
+        table.attrs[reader.EXCEL_COLUMNS] = letters.get(sheet, {})
+    return book
 
 
 def plan_from_widgets(sheets, guess, batch):

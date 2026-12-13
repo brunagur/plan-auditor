@@ -37,6 +37,8 @@ def test_example_files_uploaded_give_a_full_review(monkeypatch):
     at = _run_start_with(monkeypatch, files)
     review = at.session_state["upload_review"]
     assert at.session_state["source"] == "upload"
+    # Findings name the Excel cell of the line, through the cache and all.
+    assert review["findings"].where.str.contains(r"Budget sheet, cell [A-Z]+\d+").any()
     assert review["budget_lines"] == 1730 and review["history_months"] == 36
     assert set(review["findings"].check) == {"File errors", "Past forecasts", "Assumptions"}
 
