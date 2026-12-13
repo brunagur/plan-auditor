@@ -1,0 +1,40 @@
+name: keep the app awake
+
+# Streamlit Community Cloud puts an app to sleep after a while without visitors, and the next visitor
+# sees a "Zzzz" page with a wake-up button. A real browser visit every few hours keeps it up.
+# Bruna asked for this on 13 Dec 2026.
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && playwright install --with-deps chromium
+      - name: Open the app like a visitor and wake it if it sleeps
+        run: |
+          python - <<'PY'
+          import re, time
+          from playwright.sync_api import sync_playwright
+          URL = "https://brunagur-plan-auditor-streamlit-app-pxodiy.streamlit.app/"
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page()
+              page.goto(URL, wait_until="load", timeout=120000)
+              time.sleep(20)
+              button = page.get_by_role("button", name=re.compile("get this app back up", re.I))
+              if button.count():
+                  print("asleep: waking it up")
+                  button.first.click()
+                  time.sleep(120)
+              title = page.title()
+              print("title:", title)
+              assert "Plan Auditor" in title, "the app did not come up"
+              browser.close()
+          PY

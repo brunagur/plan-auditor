@@ -61,7 +61,7 @@ pip install -r requirements.txt
 streamlit run streamlit_app.py
 ```
 
-The public copy runs on Streamlit Community Cloud, which puts an app to sleep after a stretch without visitors. The first visitor after that sees a wake-up button and waits about a minute.
+The public copy runs on Streamlit Community Cloud, which puts an app to sleep after a stretch without visitors. A scheduled GitHub Actions job (`.github/workflows/keep_awake.yml`) opens it in a browser every four hours and presses the wake-up button if needed.
 
 | File | Purpose |
 |---|---|
