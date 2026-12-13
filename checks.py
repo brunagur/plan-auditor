@@ -153,10 +153,15 @@ def check_file(budget, subtotals):
                                     f"{math.copysign(size, r.amount):,.0f}."))
 
     # A spreadsheet sum skips blanks and text, so the stated subtotal is compared with that same sum.
+    # A department's stated total may cover its costs only or all its lines (costs and revenue): either is fine.
     costs = budget[budget.type == "Cost"]
     summed = costs.groupby(["department", "month"]).amount.sum()
+    summed_all = budget.groupby(["department", "month"]).amount.sum()
     for s in subtotals.itertuples():
         gap = s.stated_total_costs_usd - summed.get((s.department, s.month), 0.0)
+        gap_all = s.stated_total_costs_usd - summed_all.get((s.department, s.month), 0.0)
+        if abs(gap_all) < abs(gap):
+            gap = gap_all
         if abs(gap) > 1:
             out.append(_finding(check, "subtotal", "Subtotal does not add up", f"{s.department} / {s.month}",
                                 f"Subtotals sheet, row {s.row}", gap,

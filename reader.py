@@ -30,8 +30,8 @@ SYNONYMS = {
                "סכום", "תקציב", "תכנון", "תוכנית", "סכום בדולרים"],
     "forecast": ["forecast usd", "forecast", "fcst", "budget", "plan", "planned", "expected", "estimate",
                  "תחזית", "תקציב", "תכנון", "צפי"],
-    "actual": ["actual usd", "actual", "actuals", "real", "spent", "spend", "realized", "realised", "ytd actual",
-               "בפועל", "ביצוע"],
+    "actual": ["actual usd", "actual", "actuals", "act", "real", "spent", "spend", "realized", "realised",
+               "ytd actual", "בפועל", "ביצוע"],
     "stated_total": ["stated total costs usd", "stated total", "subtotal", "total costs", "total", "department total",
                      "total usd", "sum", "סהכ", "סיכום", "סך הכל", "סהכ הוצאות"],
     "assumption": ["assumption", "parameter", "driver", "name", "item", "variable", "indicator",
@@ -157,6 +157,11 @@ def guess_columns(columns, roles):
                 break
         if best is not None:
             found[role], taken = best, taken | {best}
+    if "department" not in found and "cost_center" in found and "department" in roles:
+        # Two columns that both look like a cost center ("Unit", "Team"): the first is the department.
+        second = guess_columns([c for c in columns if c not in found.values()], ["cost_center"])
+        if second:
+            found["department"], found["cost_center"] = found["cost_center"], second["cost_center"]
     return found
 
 
@@ -206,19 +211,62 @@ def classify_sheet(table):
 
 
 def read_workbook(file):
-    """Every sheet of an Excel or CSV file, as {name: table}, with blank rows and columns dropped."""
+    """Every sheet of an Excel or CSV file, as {name: table}, with the header found and the mess dropped:
+    title lines above the header, blank rows and columns, note lines with a single cell."""
     name = getattr(file, "name", str(file)).lower()
     if name.endswith(".csv"):
-        sheets = {"Sheet1": pd.read_csv(file, low_memory=False)}
+        sheets = {"Sheet1": pd.read_csv(file, header=None, low_memory=False)}
     else:
-        sheets = pd.read_excel(file, sheet_name=None)
+        sheets = pd.read_excel(file, sheet_name=None, header=None)
     out = {}
-    for sheet, table in sheets.items():
-        table = table.dropna(how="all").dropna(axis=1, how="all")
-        table.columns = [str(c).strip() for c in table.columns]
-        if len(table) and len(table.columns) >= 2:
+    for sheet, raw in sheets.items():
+        table = with_header(raw)
+        if table is not None and len(table) and len(table.columns) >= 2:
             out[sheet] = table
     return out
+
+
+def with_header(raw):
+    """Find the header row of a sheet read without one, and return the table below it."""
+    raw = raw.dropna(how="all").dropna(axis=1, how="all")
+    if raw.empty:
+        return None
+    counts = raw.notna().sum(axis=1)
+    top = raw.head(15)
+    header_at = None
+    for index, row in top.iterrows():
+        cells = row.dropna()
+        texty = sum(isinstance(v, str) for v in cells)
+        if len(cells) >= 3 and texty >= 0.6 * len(cells) and len(cells) >= 0.6 * counts.max():
+            header_at = index
+            break
+    if header_at is None:
+        header_at = raw.index[0]
+    header = raw.loc[header_at]
+    table = raw.loc[raw.index > header_at].copy()
+    table.columns = [str(c).strip() if pd.notna(c) else f"Unnamed: {i}" for i, c in enumerate(header)]
+    table = table.dropna(axis=1, how="all")
+    table = table[table.notna().sum(axis=1) >= 2]  # a line with a single cell is a note, not data
+    table = table.infer_objects()
+    return table.reset_index(drop=True)
+
+
+TOTAL_ROW = re.compile(r"^(grand\s+)?(total|sum|subtotal|סה.?כ|סיכום)\b\s*", re.IGNORECASE)
+
+
+def split_total_rows(table):
+    """Rows whose text starts with 'Total ...' are not lines: return (lines, totals with a 'total_of' column)."""
+    is_total = pd.Series(False, index=table.index)
+    label = pd.Series(None, index=table.index, dtype=object)
+    for column in table.columns:
+        if pd.api.types.is_numeric_dtype(table[column]) or pd.api.types.is_datetime64_any_dtype(table[column]):
+            continue
+        text = table[column].map(lambda v: v.strip() if isinstance(v, str) else "")
+        hit = text.str.match(TOTAL_ROW)
+        label = label.where(~(hit & label.isna()), text.str.replace(TOTAL_ROW, "", regex=True).str.strip())
+        is_total |= hit
+    totals = table[is_total].assign(total_of=label[is_total])
+    return table[~is_total], totals
 
 
 def plan_reading(sheets):
@@ -231,8 +279,11 @@ def plan_reading(sheets):
         kind = classify_sheet(table)
         if kind and plan[kind] is None:
             roles = ROLES_BY_SHEET[kind]
-            plan[kind] = {"sheet": name, "wide": kind in ("budget", "history") and is_wide(table),
-                          "columns": guess_columns(table.columns, roles)}
+            wide = kind in ("budget", "history") and is_wide(table)
+            columns = guess_columns(table.columns, roles)
+            if wide:  # the months are the columns: a 'Total' or 'Period' column is not the amount or the month
+                columns = {r: c for r, c in columns.items() if r not in ("amount", "month", "actual")}
+            plan[kind] = {"sheet": name, "wide": wide, "columns": columns}
     if plan["budget"] is None and plan["history"] is not None:
         # One "budget vs actual" table and nothing else: its forecast column for the latest year is the plan.
         plan["budget"] = budget_from_history(plan["history"], sheets[plan["history"]["sheet"]])
@@ -285,6 +336,14 @@ def build_tables(sheets, plan, plan_year=None):
         return table, cols
 
     # Budget
+    budget_totals = None
+    if plan.get("budget") and plan["budget"].get("sheet") in sheets:
+        # 'Total Sales' rows inside the budget are department subtotals, not lines.
+        sheet_name = plan["budget"]["sheet"]
+        lines, totals = split_total_rows(sheets[sheet_name])
+        if len(totals):
+            sheets = {**sheets, sheet_name: lines}
+            budget_totals = totals
     table, cols = take("budget")
     if table is None:
         raise ValueError("No sheet looks like a budget. The budget needs at least an account (or department), "
@@ -336,7 +395,11 @@ def build_tables(sheets, plan, plan_year=None):
 
     # Subtotals
     table, cols = take("subtotals")
-    if table is None:
+    if table is None and budget_totals is not None:
+        subtotals = subtotals_from_total_rows(budget_totals, plan["budget"], plan_year)
+        notes.append(f"{len(budget_totals)} 'Total' rows inside the budget were taken as the department subtotals "
+                     "and left out of the lines.")
+    elif table is None:
         subtotals = pd.DataFrame(columns=["department", "month", "stated_total_costs_usd"])
         notes.append("No subtotals sheet: the check that re-adds department totals was skipped.")
     else:
@@ -405,6 +468,23 @@ def build_tables(sheets, plan, plan_year=None):
         if history.month.nunique() < 12:
             notes.append(f"Only {history.month.nunique()} months of history: an account needs 12 to be judged.")
     return budget, subtotals, assumptions, history, public, notes
+
+
+def subtotals_from_total_rows(totals, budget_plan, plan_year=None):
+    """'Total Sales' rows of the budget sheet as the subtotals table (department, month, stated total)."""
+    cols = budget_plan.get("columns", {})
+    department = totals["total_of"].where(totals["total_of"].astype(bool), None)
+    if "department" in cols and cols["department"] in totals.columns:
+        department = department.fillna(totals[cols["department"]])
+    if budget_plan.get("wide"):
+        long = to_long(totals.assign(department=department), "stated_total", plan_year)
+        return pd.DataFrame({"department": long["department"].astype(str).str.strip(), "month": long["month"],
+                             "stated_total_costs_usd": _number(long["stated_total"])}).dropna().reset_index(drop=True)
+    if "month" not in cols or "amount" not in cols:
+        return pd.DataFrame(columns=["department", "month", "stated_total_costs_usd"])
+    return pd.DataFrame({"department": department.astype(str).str.strip(),
+                         "month": totals[cols["month"]].map(parse_month),
+                         "stated_total_costs_usd": _number(totals[cols["amount"]])}).dropna().reset_index(drop=True)
 
 
 # ---------- budgets posted once a year ----------

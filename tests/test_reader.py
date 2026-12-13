@@ -157,3 +157,33 @@ def test_unreadable_and_unrecognised_files_fail_with_plain_messages():
         report.read_upload([io.BytesIO(b"hello")])
     with pytest.raises(ValueError, match="No sheet looks like a budget"):
         report.read_upload([_xlsx(pd.DataFrame({"a": [1, 2], "b": [3, 4]}))])
+
+
+def test_messy_sheet_title_rows_total_rows_notes_and_blank_columns():
+    """Title lines above the header, 'Total' rows among the lines, a one-cell note, a blank column."""
+    months = ["Jan 2027", "Feb 2027", "Mar 2027"]
+    rows = [["Acme - FY2027 budget - draft", None, None, None, None, None],
+            [None] * 6,
+            ["Unit", "Team", "Account name", None, *months],
+            ["Sales", "EMEA", "Travel", None, 100, 110, 120],
+            ["Sales", "EMEA", "Rent", None, 300, 300, 300],
+            ["Total Sales", None, None, None, 400, 410, 425],  # March overstated by 5
+            ["Note: still under discussion", None, None, None, None, None, None],
+            ["Ops", "Plant", "Power", None, 50, 60, 70],
+            ["Total Ops", None, None, None, 50, 60, 70]]
+    raw = pd.DataFrame(rows)
+    file = io.BytesIO()
+    with pd.ExcelWriter(file) as writer:
+        raw.to_excel(writer, sheet_name="Plan", index=False, header=False)
+    file.seek(0)
+    file.name = "messy.xlsx"
+    sheets = reader.read_workbook(file)
+    table = sheets["Plan"]
+    assert list(table.columns[:3]) == ["Unit", "Team", "Account name"] and "Jan 2027" in table.columns
+    plan = reader.plan_reading(sheets)
+    assert plan["budget"]["columns"]["department"] == "Unit" and plan["budget"]["columns"]["cost_center"] == "Team"
+    budget, subtotals, _a, _h, _p, notes = reader.build_tables(sheets, plan, 2027)
+    assert len(budget) == 9 and not budget.account.str.startswith("Total").any()
+    assert len(subtotals) == 6 and set(subtotals.department) == {"Sales", "Ops"}
+    assert float(subtotals[(subtotals.department == "Sales") & (subtotals.month == "2027-03")].stated_total_costs_usd.iloc[0]) == 425
+    assert any("'Total' rows inside the budget" in n for n in notes)
