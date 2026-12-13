@@ -69,10 +69,21 @@ def plan_from_widgets(sheets, guess, batch):
     return plan
 
 
-def reading_summary(plan):
+def total_rows_in_budget(sheets, plan):
+    """How many 'Total ...' rows the budget sheet holds: they stand in for a subtotals sheet."""
+    p = plan.get("budget")
+    if not p or p.get("sheet") not in sheets:
+        return 0
+    return len(reader.split_total_rows(sheets[p["sheet"]])[1])
+
+
+def reading_summary(plan, sheets=None):
     rows = []
     for kind, name in PART_NAMES.items():
         p = plan[kind]
+        if not p and kind == "subtotals" and sheets is not None and total_rows_in_budget(sheets, plan):
+            rows.append((name, plan["budget"]["sheet"], f"{total_rows_in_budget(sheets, plan)} 'Total' rows inside the budget"))
+            continue
         if not p:
             rows.append((name, NOT_HERE, "Skipped" if kind != "budget" else "Needed"))
             continue
@@ -117,7 +128,7 @@ with st.expander("Check your own files", icon=":material/upload_file:"):
             guess = reader.plan_reading(sheets)
             plan = plan_from_widgets(sheets, guess, batch)
             st.markdown("**How your files were read**")
-            st.table(reading_summary(plan), hide_index=True, alt="Which sheet and columns were taken for each part")
+            st.table(reading_summary(plan, sheets), hide_index=True, alt="Which sheet and columns were taken for each part")
             if st.toggle("Correct the reading", key=f"{batch}:correct",
                          help="Pick the sheet and the columns yourself if a guess is wrong."):
                 sheet_names = [NOT_HERE] + list(sheets)

@@ -77,3 +77,16 @@ def test_exports_produce_files(review):
     paragraphs = report.memo(review)
     assert len(memo_docx(review, paragraphs, "footer")) > 10_000
     assert len(review_workbook(review)) > 10_000
+
+
+def test_assumption_without_a_unit_takes_the_unit_of_the_public_figure():
+    """A sheet with only a name and a value: the exchange rate is still compared as a rate, not as points."""
+    assumptions = pd.DataFrame({"assumption": ["Shekels per dollar", "Wage growth"], "plan_value": [3.7, 5.0],
+                                "unit": ["", ""]})
+    public = pd.DataFrame({"assumption": ["Shekels per dollar", "Wage growth"], "public_value": [3.3, 4.9],
+                           "unit": ["ILS per USD", "% per year"]})
+    budget = pd.DataFrame({"department": ["A"], "cost_center": ["B"], "account": ["Rent"], "type": ["Cost"],
+                           "paid_in": ["ILS"], "month": ["2027-01"], "amount_usd": [1000.0], "amount": [1000.0]})
+    rows = {r["assumption"]: r for r in checks.compare_assumptions(assumptions, public, budget)}
+    assert rows["Shekels per dollar"]["differs"] is True   # 12% apart: far beyond the 2% tolerance
+    assert rows["Wage growth"]["differs"] is False         # a tenth of a point apart

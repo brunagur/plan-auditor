@@ -44,10 +44,14 @@ RATE_TOLERANCE_POINTS = 0.5  # yearly rates: half a percentage point
 def prepare(budget, subtotals):
     """Add what the checks need: the spreadsheet row of each line and the amount as a number."""
     budget = budget.copy()
-    budget["row"] = budget.index + 2  # the row a person sees in the spreadsheet
+    if "row" not in budget.columns:  # the reader keeps the row of the file; a plain table counts from the top
+        budget["row"] = budget.index + 2  # the row a person sees in the spreadsheet
     budget["amount"] = pd.to_numeric(budget["amount_usd"], errors="coerce")
     subtotals = subtotals.copy()
-    subtotals["row"] = subtotals.index + 2
+    if "row" not in subtotals.columns:
+        subtotals["row"] = subtotals.index + 2
+    if "sheet" not in subtotals.columns:
+        subtotals["sheet"] = "Subtotals sheet"
     return budget, subtotals
 
 
@@ -164,7 +168,7 @@ def check_file(budget, subtotals):
             gap = gap_all
         if abs(gap) > 1:
             out.append(_finding(check, "subtotal", "Subtotal does not add up", f"{s.department} / {s.month}",
-                                f"Subtotals sheet, row {s.row}", gap,
+                                f"{s.sheet}, row {s.row}", gap,
                                 f"Stated {s.stated_total_costs_usd:,.0f}; the lines add up to "
                                 f"{s.stated_total_costs_usd - gap:,.0f}."))
     return out
@@ -270,6 +274,10 @@ def compare_assumptions(assumptions, public, budget):
     rows = []
     lines = budget.drop_duplicates(LINE)
     both = assumptions.merge(public[["assumption", "public_value"]], on="assumption", how="left")
+    if "unit" in public.columns:  # an assumption without a unit takes the unit of its public figure
+        public_unit = dict(zip(public.assumption, public.unit))
+        both["unit"] = [u if str(u).strip() not in ("", "nan", "None") else public_unit.get(name, "")
+                        for u, name in zip(both.unit, both.assumption)]
     for a in both.itertuples():
         if pd.isna(a.public_value):
             continue

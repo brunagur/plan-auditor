@@ -9,6 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import checks
 import reader  # noqa: E402
 import report  # noqa: E402
 
@@ -187,3 +188,8 @@ def test_messy_sheet_title_rows_total_rows_notes_and_blank_columns():
     assert len(subtotals) == 6 and set(subtotals.department) == {"Sales", "Ops"}
     assert float(subtotals[(subtotals.department == "Sales") & (subtotals.month == "2027-03")].stated_total_costs_usd.iloc[0]) == 425
     assert any("'Total' rows inside the budget" in n for n in notes)
+    # The rows a person sees in Excel: 'Travel' is on row 4, 'Total Sales' on row 6, 'Power' on row 8.
+    assert set(budget[budget.account == "Travel"].row) == {4} and set(budget[budget.account == "Power"].row) == {8}
+    assert set(subtotals[subtotals.department == "Sales"].row) == {6} and set(subtotals.sheet) == {"Budget sheet"}
+    found = checks.check_file(*checks.prepare(budget, subtotals))
+    assert [f for f in found if f["kind"] == "subtotal"][0]["where"] == "Budget sheet, row 6"

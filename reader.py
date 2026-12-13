@@ -185,10 +185,12 @@ def is_wide(table):
 def to_long(table, value_name, year=None):
     """One column per month -> one row per month."""
     months = month_columns(table.columns)
+    table = table.copy()
+    table[SHEET_ROW] = sheet_rows(table)
     id_columns = [c for c in table.columns if c not in months]
     long = table.melt(id_vars=id_columns, value_vars=list(months), var_name="month", value_name=value_name)
     long["month"] = long["month"].map(lambda c: months[c].replace("{year}", str(year or datetime.now().year + 1)))
-    return long
+    return long.set_index(SHEET_ROW)
 
 
 def classify_sheet(table):
@@ -208,6 +210,17 @@ def classify_sheet(table):
     if ("account" in roles["budget"] or "department" in roles["budget"]) and (wide or "amount" in roles["budget"]):
         return "budget"
     return None
+
+
+SHEET_ROW = "sheet_row"  # index name of a table read from a file: the Excel row of each line
+
+
+def sheet_rows(table):
+    """The spreadsheet row of each line: kept from the file when it was read with read_workbook,
+    otherwise counted from the top with the header on row 1."""
+    if table.index.name == SHEET_ROW:
+        return table.index.to_numpy()
+    return (table.index + 2).to_numpy()
 
 
 def read_workbook(file):
@@ -248,7 +261,8 @@ def with_header(raw):
     table = table.dropna(axis=1, how="all")
     table = table[table.notna().sum(axis=1) >= 2]  # a line with a single cell is a note, not data
     table = table.infer_objects()
-    return table.reset_index(drop=True)
+    table.index = pd.Index(table.index + 1, name=SHEET_ROW)  # the row a person sees in the spreadsheet
+    return table
 
 
 TOTAL_ROW = re.compile(r"^(grand\s+)?(total|sum|subtotal|סה.?כ|סיכום)\b\s*", re.IGNORECASE)
@@ -359,6 +373,7 @@ def build_tables(sheets, plan, plan_year=None):
         "paid_in": table[cols["paid_in"]] if "paid_in" in cols else "USD",
         "month": table[cols["month"]].map(parse_month),
         "amount_usd": table[cols["amount"]],
+        "row": sheet_rows(table),
     })
     budget["type"] = [value_type(t, a) for t, a in zip(budget["type"], budget["account"])]
     budget["paid_in"] = budget["paid_in"].astype(str).str.upper().str.strip()
@@ -405,7 +420,8 @@ def build_tables(sheets, plan, plan_year=None):
     else:
         subtotals = pd.DataFrame({"department": table[cols["department"]].astype(str).str.strip(),
                                   "month": table[cols["month"]].map(parse_month),
-                                  "stated_total_costs_usd": _number(table[cols["stated_total"]])})
+                                  "stated_total_costs_usd": _number(table[cols["stated_total"]]),
+                                  "row": sheet_rows(table), "sheet": "Subtotals sheet"})
         subtotals = subtotals.dropna().reset_index(drop=True)
 
     # Assumptions and public figures
@@ -429,7 +445,7 @@ def build_tables(sheets, plan, plan_year=None):
                 public[extra] = table[cols[extra]]
         public = public.dropna(subset=["public_value"]).reset_index(drop=True)
         if not assumptions.unit.astype(str).str.strip().any():
-            notes.append("The assumptions have no unit: all are compared as yearly rates (half a point tolerance).")
+            notes.append("The assumptions have no unit column: each was compared in the unit of its public figure.")
     elif table is None and len(assumptions):
         notes.append("No public figures were given: the assumptions were listed but not compared.")
     elif table is not None:
@@ -479,12 +495,14 @@ def subtotals_from_total_rows(totals, budget_plan, plan_year=None):
     if budget_plan.get("wide"):
         long = to_long(totals.assign(department=department), "stated_total", plan_year)
         return pd.DataFrame({"department": long["department"].astype(str).str.strip(), "month": long["month"],
-                             "stated_total_costs_usd": _number(long["stated_total"])}).dropna().reset_index(drop=True)
+                             "stated_total_costs_usd": _number(long["stated_total"]),
+                             "row": sheet_rows(long), "sheet": "Budget sheet"}).dropna().reset_index(drop=True)
     if "month" not in cols or "amount" not in cols:
         return pd.DataFrame(columns=["department", "month", "stated_total_costs_usd"])
     return pd.DataFrame({"department": department.astype(str).str.strip(),
                          "month": totals[cols["month"]].map(parse_month),
-                         "stated_total_costs_usd": _number(totals[cols["amount"]])}).dropna().reset_index(drop=True)
+                         "stated_total_costs_usd": _number(totals[cols["amount"]]),
+                         "row": sheet_rows(totals), "sheet": "Budget sheet"}).dropna().reset_index(drop=True)
 
 
 # ---------- budgets posted once a year ----------
