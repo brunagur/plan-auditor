@@ -97,7 +97,10 @@ def _rows(rows, cells=None):
     if len(ats) == 1:
         return "Budget sheet, " + ats[0]
     word = "cells" if all(a.startswith("cell ") for a in ats) else "rows"
-    return f"Budget sheet, {word} " + " and ".join(a.split(" ", 1)[1] for a in ats)
+    places = [a.split(" ", 1)[1] for a in ats]
+    if len(places) > 6:  # a line repeated many times: the first few are enough to find it
+        return f"Budget sheet, {word} " + ", ".join(places[:6]) + f" and {len(places) - 6} more"
+    return f"Budget sheet, {word} " + ", ".join(places[:-1]) + " and " + places[-1]
 
 
 def _text_number(value):
