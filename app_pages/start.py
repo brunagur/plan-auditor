@@ -39,9 +39,13 @@ NOT_HERE = "Not in these files"
 NO_COLUMN = "—"
 
 
+READER_STAMP = reader.code_stamp()  # a new reader must not be served the sheets an older one cached
+
+
 @st.cache_data(show_spinner=False)
-def read_sheets(name, data):
-    """The sheets of one uploaded file, cached on its bytes so a rerun does not read it again."""
+def read_sheets(name, data, stamp=READER_STAMP):
+    """The sheets of one uploaded file, cached on its bytes (and on the reader's code) so a rerun does not
+    read it again."""
     import io
     file = io.BytesIO(data)
     file.name = name

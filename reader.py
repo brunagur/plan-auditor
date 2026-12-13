@@ -212,6 +212,13 @@ def classify_sheet(table):
     return None
 
 
+def code_stamp():
+    """A short fingerprint of this file, so cached results of an older reader are not reused after an update."""
+    import hashlib
+    from pathlib import Path
+    return hashlib.md5(Path(__file__).read_bytes()).hexdigest()[:12]
+
+
 SHEET_ROW = "sheet_row"  # index name of a table read from a file: the Excel row of each line
 
 
