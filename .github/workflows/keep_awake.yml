@@ -22,7 +22,7 @@ jobs:
           python - <<'PY'
           import re, time
           from playwright.sync_api import sync_playwright
-          URL = "https://brunagur-plan-auditor-streamlit-app-pxodiy.streamlit.app/"
+          URL = "https://plan-auditor.streamlit.app/"
           with sync_playwright() as p:
               browser = p.chromium.launch()
               page = browser.new_page()
