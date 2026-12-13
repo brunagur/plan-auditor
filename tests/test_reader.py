@@ -195,3 +195,66 @@ def test_messy_sheet_title_rows_total_rows_notes_and_blank_columns():
     assert set(budget[budget.account == "Travel"].cell) == {"E4", "F4", "G4"}
     found = checks.check_file(*checks.prepare(budget, subtotals))
     assert [f for f in found if f["kind"] == "subtotal"][0]["where"] == "Budget sheet, cell G6"
+
+
+def _wide_rows():
+    rows = []
+    for d, cc, acc in (("Sales", "EMEA", "Travel"), ("Sales", "EMEA", "Rent"), ("Ops", "Plant", "Power")):
+        rows.append([d, cc, acc, *[1000 + 10 * m for m in range(12)]])
+    return rows
+
+
+def _excel(sheets):
+    """{sheet: rows} -> an in-memory .xlsx read as an upload."""
+    file = io.BytesIO()
+    with pd.ExcelWriter(file) as writer:
+        for name, rows in sheets.items():
+            pd.DataFrame(rows).to_excel(writer, sheet_name=name, index=False, header=False)
+    file.seek(0)
+    file.name = "book.xlsx"
+    return file
+
+
+def test_real_dates_in_the_header_are_months():
+    import datetime as dt
+    header = ["Department", "Cost center", "Account", *[dt.datetime(2027, m, 1) for m in range(1, 13)]]
+    sheets = reader.read_workbook(_excel({"Budget": [header, *_wide_rows()]}))
+    plan = reader.plan_reading(sheets)
+    assert plan["budget"]["wide"]
+    budget = reader.build_tables(sheets, plan, 2027)[0]
+    assert len(budget) == 36 and budget.month.min() == "2027-01" and budget.month.max() == "2027-12"
+    assert set(budget[budget.month == "2027-01"].cell) == {"D2", "D3", "D4"}
+
+
+def test_months_down_the_rows_and_one_column_per_account():
+    rows = [["Month", "Sales - Travel", "Sales - Rent", "Ops / Power"]]
+    rows += [[f"2027-{m:02d}", 100 + m, 300, 50] for m in range(1, 13)]
+    sheets = reader.read_workbook(_excel({"Plan": rows}))
+    plan = reader.plan_reading(sheets)
+    assert plan["budget"]["transposed"]
+    budget = reader.build_tables(sheets, plan, 2027)[0]
+    assert len(budget) == 36 and set(budget.department) == {"Sales", "Ops"} and set(budget.account) == {"Travel", "Rent", "Power"}
+    travel_march = budget[(budget.account == "Travel") & (budget.month == "2027-03")].iloc[0]
+    assert travel_march.amount_usd == 103 and travel_march.cell == "B4"  # header on row 1, March on row 4
+
+
+def test_csv_with_semicolons_decimal_commas_and_windows_hebrew_encoding():
+    lines = ["מחלקה;מרכז עלות;חשבון;חודש;סכום"]
+    for m in range(1, 13):
+        lines.append(f"Sales;EMEA;Travel;{m:02d}/2027;1.234,50")
+        lines.append(f"Ops;Plant;Power;{m:02d}/2027;(200)")
+    file = io.BytesIO("\n".join(lines).encode("cp1255"))
+    file.name = "plan.csv"
+    sheets = reader.read_workbook(file)
+    plan = reader.plan_reading(sheets)
+    budget = reader.build_tables(sheets, plan, 2027)[0]
+    assert len(budget) == 24 and budget.month.min() == "2027-01"
+    assert pd.api.types.is_numeric_dtype(budget.amount_usd)  # a CSV's numbers are numbers, not text findings
+    assert float(budget[budget.account == "Travel"].amount_usd.iloc[0]) == 1234.5
+    assert float(budget[budget.account == "Power"].amount_usd.iloc[0]) == -200
+
+
+def test_text_numbers_in_many_notations():
+    values = ["1,200", "1.234,56", "12,5", "₪ 9,800", "(1,200)", "1,234.56", "2,0%", "5.5%", "1 200", "abc"]
+    got = reader._number(pd.Series(values)).tolist()
+    assert got[:9] == [1200.0, 1234.56, 12.5, 9800.0, -1200.0, 1234.56, 2.0, 5.5, 1200.0] and pd.isna(got[9])

@@ -7,6 +7,7 @@ the checks use, fills in what is missing with a sensible default, and says what 
 Nothing here calls an AI: it is name matching and a few rules, so a wrong guess can be corrected
 by the person on screen before the checks run.
 """
+import io
 import re
 from datetime import datetime
 
@@ -76,9 +77,23 @@ def _number(series):
         return series
     text = series.astype(str).str.strip()
     negative = text.str.match(r"^\(.*\)$")
-    cleaned = text.str.replace(r"[^\d.\-]", "", regex=True)
-    numbers = pd.to_numeric(cleaned.where(cleaned != ""), errors="coerce")
+    numbers = pd.to_numeric(text.map(_plain_number), errors="coerce")
     return numbers.where(~negative, -numbers.abs())
+
+
+def _plain_number(text):
+    """'1,200' -> '1200', '1.234,56' -> '1234.56', '12,5' -> '12.5', '₪ 9,800' -> '9800'; '' when there is none."""
+    body = re.sub(r"^[\s(₪$€£¥]+|[\s)%]+$|(?<=\d)\s+(?=\d{3})", "", str(text).strip())  # money signs, (), %, 1 200
+    if not re.fullmatch(r"-?[\d.,]+", body) or not re.search(r"\d", body):
+        return ""  # dates such as 01/2027 or 2027-03, codes and words are not numbers
+    if "," in body and "." in body:
+        # Both present: the last one is the decimal mark.
+        decimal = "," if body.rfind(",") > body.rfind(".") else "."
+        body = body.replace("." if decimal == "," else ",", "").replace(",", ".")
+    elif "," in body:
+        # A comma followed by exactly three digits is a thousands separator; otherwise it is the decimal mark.
+        body = body.replace(",", "") if re.fullmatch(r"-?\d{1,3}(,\d{3})+", body) else body.replace(",", ".")
+    return body
 
 
 def value_type(value, account=None):
@@ -255,15 +270,55 @@ def read_workbook(file):
     title lines above the header, blank rows and columns, note lines with a single cell."""
     name = getattr(file, "name", str(file)).lower()
     if name.endswith(".csv"):
-        sheets = {"Sheet1": pd.read_csv(file, header=None, low_memory=False)}
+        sheets = {"Sheet1": _read_csv(file)}
     else:
         sheets = pd.read_excel(file, sheet_name=None, header=None)
     out = {}
     for sheet, raw in sheets.items():
         table = with_header(raw)
         if table is not None and len(table) and len(table.columns) >= 2:
-            out[sheet] = table
+            out[sheet] = numbers_from_text(table) if name.endswith(".csv") else table
     return out
+
+
+def numbers_from_text(table):
+    """In a CSV every cell arrives as text: cells that read as numbers ('1,200', '1.234,56', '(300)') become
+    numbers, and only the rest stay text. Excel files keep their text cells, because there a number typed as
+    text is a real finding."""
+    table = table.copy()
+    for column in table.columns:
+        if pd.api.types.is_numeric_dtype(table[column]):
+            continue
+        parsed = _number(table[column])
+        if parsed.notna().sum() >= 0.5 * table[column].notna().sum() and parsed.notna().any():
+            table[column] = table[column].where(parsed.isna(), parsed)
+    return table.infer_objects()
+
+
+def _header_name(value, position):
+    """A header cell as text: a real date becomes '2027-03', a blank becomes 'Unnamed: 4'."""
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return f"Unnamed: {position}"
+    if isinstance(value, (datetime, pd.Timestamp)):
+        return f"{value.year}-{value.month:02d}"
+    return str(value).strip()
+
+
+def _read_csv(file):
+    """A CSV with any separator (comma, semicolon, tab) and the usual encodings (UTF-8, Windows Hebrew, Latin)."""
+    data = file.read() if hasattr(file, "read") else open(file, "rb").read()
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    for encoding in ("utf-8-sig", "cp1255", "latin-1"):
+        try:
+            text = data.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    sample = text[:20000]
+    counts = {sep: sample.count(sep) for sep in (",", ";", "\t", "|")}
+    sep = max(counts, key=counts.get) if max(counts.values()) else ","
+    return pd.read_csv(io.StringIO(text), header=None, sep=sep, engine="python")
 
 
 def with_header(raw):
@@ -276,7 +331,7 @@ def with_header(raw):
     header_at = None
     for index, row in top.iterrows():
         cells = row.dropna()
-        texty = sum(isinstance(v, str) for v in cells)
+        texty = sum(isinstance(v, (str, datetime, pd.Timestamp)) for v in cells)  # month headers can be dates
         if len(cells) >= 3 and texty >= 0.6 * len(cells) and len(cells) >= 0.6 * counts.max():
             header_at = index
             break
@@ -285,7 +340,7 @@ def with_header(raw):
     header = raw.loc[header_at]
     table = raw.loc[raw.index > header_at].copy()
     positions = list(table.columns)  # the column's place in the file, before any column is dropped
-    names = [str(c).strip() if pd.notna(c) else f"Unnamed: {i}" for i, c in enumerate(header)]
+    names = [_header_name(c, i) for i, c in enumerate(header)]
     table.columns = names
     table = table.dropna(axis=1, how="all")
     table = table[table.notna().sum(axis=1) >= 2]  # a line with a single cell is a note, not data
@@ -332,7 +387,47 @@ def plan_reading(sheets):
     if plan["budget"] is None and plan["history"] is not None:
         # One "budget vs actual" table and nothing else: its forecast column for the latest year is the plan.
         plan["budget"] = budget_from_history(plan["history"], sheets[plan["history"]["sheet"]])
+    if plan["budget"] is None:
+        for name, table in sheets.items():
+            if months_down(table) is not None:
+                plan["budget"] = {"sheet": name, "wide": False, "transposed": True,
+                                  "columns": {"department": "department", "account": "account",
+                                              "month": "month", "amount": "amount"}}
+                break
     return plan
+
+
+def months_down(table):
+    """The month column of a sheet laid out with the months down the rows and one column per account,
+    or None when the sheet is not like that."""
+    for column in table.columns[:2]:
+        months = table[column].map(parse_month)
+        if months.notna().sum() >= 6 and months.notna().mean() > 0.8:
+            numeric = [c for c in table.columns if c != column and pd.to_numeric(table[c], errors="coerce").notna().mean() > 0.5]
+            if len(numeric) >= 2:
+                return column
+    return None
+
+
+def months_down_to_long(table):
+    """Months down the rows, one column per account -> one row per account and month. A header such as
+    'Sales - Travel' or 'Sales / Travel' gives the department and the account; otherwise the account is
+    its own department. Keeps the file row (index) and the file column (SOURCE_COLUMN) of every value."""
+    month_column = months_down(table)
+    rows = sheet_rows(table)
+    out = []
+    for column in table.columns:
+        if column == month_column or pd.to_numeric(table[column], errors="coerce").notna().mean() <= 0.5:
+            continue
+        parts = re.split(r"\s+[-/:|]\s+|\s*[/|]\s*", str(column), maxsplit=1)
+        department, account = (parts[0].strip(), parts[1].strip()) if len(parts) == 2 else (str(column).strip(),) * 2
+        for row, month, value in zip(rows, table[month_column], table[column]):
+            out.append({"department": department, "account": account, "month": month, "amount": value,
+                        SOURCE_COLUMN: column, SHEET_ROW: row})
+    long = pd.DataFrame(out)
+    long["month"] = long["month"].map(parse_month)
+    long = long[long.month.notna()]
+    return long.set_index(SHEET_ROW)
 
 
 def budget_from_history(history_plan, table):
@@ -374,6 +469,8 @@ def build_tables(sheets, plan, plan_year=None):
             return None, None
         table = sheets[p["sheet"]].copy()
         cols = dict(p.get("columns", {}))
+        if p.get("transposed"):
+            table = months_down_to_long(table)
         if p.get("wide"):
             value = "amount" if kind == "budget" else "actual"
             table = to_long(table, value, plan_year)

@@ -214,6 +214,8 @@ def check_file(budget, subtotals):
         if abs(gap) > 1:
             note = (f"Stated {s.stated_total_costs_usd:,.0f}; the lines add up to "
                     f"{s.stated_total_costs_usd - gap:,.0f}.")
+            if abs(gap) < 0.001 * abs(s.stated_total_costs_usd):
+                note += " Under 0.1% of the total: could be rounding."
             same = [(effect, place) for d, m, effect, place in effects if d == s.department and m == s.month]
             explained = sum(effect for effect, _ in same)
             amount = gap
