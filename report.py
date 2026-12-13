@@ -274,7 +274,14 @@ def memo(review):
     paragraphs = []
     findings = review["findings"]
     amounts, counts = totals(review)
-    for check in ("Past forecasts", "Assumptions", "File errors"):
+    total = sum(amounts.values())
+    parts = [f"{money(amounts[c])} from {c.lower()}" for c in ("File errors", "Past forecasts", "Assumptions")
+             if counts[c]]
+    if parts:
+        paragraphs.append((f"A total of {money(total)} in this plan needs a second look before approval: "
+                           + ", ".join(parts) + ". The largest item of each check follows.", ["Plan Auditor summary"]))
+    # The checks in the order of the money they put in question, largest first.
+    for check in sorted(("Past forecasts", "Assumptions", "File errors"), key=lambda c: -amounts[c]):
         group = findings[findings.check == check]
         if group.empty:
             continue
@@ -293,6 +300,10 @@ def memo(review):
                     f"kind, worth {money(amounts[check])}.")
             sources = [top["where"]]
         paragraphs.append((text, sources))
+    if parts:
+        paragraphs.append(("Recommendation: hold approval until the file errors are corrected, the departments "
+                           "explain the accounts that keep missing their forecast, and the assumptions that differ "
+                           "from the public figures are confirmed or updated.", ["Plan Auditor summary"]))
     return paragraphs
 
 
