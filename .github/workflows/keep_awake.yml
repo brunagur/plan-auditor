@@ -1,9 +1,10 @@
-name: keep the app awake
+name: keep the apps awake
 
 # Streamlit Community Cloud puts an app to sleep after a while without visitors, and the next visitor
 # sees a "Zzzz" page with a wake-up button. A real browser visit keeps it up. The job asks for a visit
 # every hour because GitHub skips many scheduled runs: with "every 4 hours" it ran only once a day.
-# Bruna asked for this on 13 Dec 2026.
+# Opening a page costs nothing: the recruiting bot calls its model only after a visitor sends the form.
+# Bruna asked for this on 13 Dec 2026; the bot was added on 16 Dec 2026.
 on:
   schedule:
     - cron: "17 * * * *"
@@ -18,24 +19,38 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install playwright && playwright install --with-deps chromium
-      - name: Open the app like a visitor and wake it if it sleeps
+      - name: Open each app like a visitor and wake it if it sleeps
         run: |
           python - <<'PY'
           import re, time
           from playwright.sync_api import sync_playwright
-          URL = "https://plan-auditor.streamlit.app/"
+
+          APPS = {
+              "Plan Auditor": "https://plan-auditor.streamlit.app/",
+              "Recruiter SMS Bot": "https://appmainpy-nnyfgsxcwp2wunnes5rmmz.streamlit.app/",
+          }
+          failed = []
           with sync_playwright() as p:
               browser = p.chromium.launch()
-              page = browser.new_page()
-              page.goto(URL, wait_until="load", timeout=120000)
-              time.sleep(20)
-              button = page.get_by_role("button", name=re.compile("get this app back up", re.I))
-              if button.count():
-                  print("asleep: waking it up")
-                  button.first.click()
-                  time.sleep(120)
-              title = page.title()
-              print("title:", title)
-              assert "Plan Auditor" in title, "the app did not come up"
+              for name, url in APPS.items():
+                  # one app that fails must not stop the visit to the other
+                  try:
+                      page = browser.new_page()
+                      page.goto(url, wait_until="load", timeout=120000)
+                      time.sleep(20)
+                      button = page.get_by_role("button", name=re.compile("get this app back up", re.I))
+                      if button.count():
+                          print(name, "- asleep: waking it up")
+                          button.first.click()
+                          time.sleep(120)
+                      title = page.title()
+                      print(name, "- title:", title)
+                      if name not in title:
+                          failed.append(name)
+                      page.close()
+                  except Exception as error:
+                      print(name, "- error:", error)
+                      failed.append(name)
               browser.close()
+          assert not failed, f"did not come up: {failed}"
           PY
