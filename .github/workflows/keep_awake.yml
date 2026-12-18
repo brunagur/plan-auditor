@@ -27,7 +27,7 @@ jobs:
 
           APPS = {
               "Plan Auditor": "https://plan-auditor.streamlit.app/",
-              "Recruiter SMS Bot": "https://appmainpy-nnyfgsxcwp2wunnes5rmmz.streamlit.app/",
+              "Recruiter SMS Bot": "https://ai-recruiting-chatbot.streamlit.app/",
           }
           failed = []
           with sync_playwright() as p:
