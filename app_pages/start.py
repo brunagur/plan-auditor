@@ -4,6 +4,7 @@ import streamlit as st
 
 import reader
 import report
+from report import money
 
 REVIEW_PAGE = "app_pages/review.py"
 
@@ -19,14 +20,42 @@ def open_example():
 
 
 example = report.example_review()
-st.html(report.start_hero_html(example))
+amounts, counts = report.totals(example)
+proof = report.proof()
+st.html(report.hero_chips(
+    "Plan Auditor", "A second pair of eyes on the budget, before you approve it.",
+    ["Every line checked three ways", "Ranked by money", "Every number from a formula, AI only writes",
+     f"Tested on {proof['files']} plans, {proof['caught'] / proof['planted']:.0%} of planted problems caught" if proof else "Tested on invented plans"]))
 
-with st.container(horizontal=True, vertical_alignment="center"):
-    if st.button("See an example review", type="primary", icon=":material/arrow_forward:",
-                 icon_position="right", key="example_top"):
+# ---- three steps ----
+for col, (icon, title, text) in zip(st.columns(3, border=True), [
+        (":material/upload_file:", "1 · Your budget file", "Any layout, Excel or CSV. History and public figures optional."),
+        (":material/fact_check:", "2 · Three checks run", "File errors, past forecasts, assumptions. Fixed formulas."),
+        (":material/checklist:", "3 · One ranked list", "Largest money first, a memo drafted, the decision yours.")]):
+    with col:
+        st.markdown(f"#### {icon} {title}")
+        st.caption(text)
+
+# ---- the example as a dashboard tile ----
+st.subheader("See it on an example plan", anchor=False)
+left, right = st.columns([2, 3], border=True)
+with left:
+    st.metric("Needs a second look", money(sum(amounts.values())),
+              f"{len(example['findings'])} findings · {example['budget_lines']:,} lines · {example['history_months']} months", delta_color="off", delta_arrow="off")
+    st.html(report.split_bar_html(amounts))
+    st.html(report.legend_html())
+    if st.button("Open the example review", type="primary", icon=":material/arrow_forward:", icon_position="right",
+                 key="example_top", width="stretch"):
         open_example()
-    st.caption(f"An invented company: {example['budget_lines']:,} budget lines and "
-               f"{example['history_months']} months of history.")
+with right:
+    st.markdown("**Where to look first** · the largest findings of the example")
+    st.altair_chart(report.chart_findings(example, count=6), width="stretch")
+
+# ---- the three checks as questions ----
+for col, check in zip(st.columns(3, border=True), report.CHECKS):
+    with col:
+        st.markdown(f"<span style='color:{report.COLOR_ON_NAVY[check]};font-weight:600'>{check}</span>", unsafe_allow_html=True)
+        st.caption(report.QUESTION[check])
 
 PART_NAMES = {"budget": "Budget", "history": "History: forecast and actual", "subtotals": "Department subtotals",
               "assumptions": "Assumptions", "public": "Public figures"}
@@ -108,12 +137,10 @@ def reading_summary(plan, sheets=None):
     return pd.DataFrame(rows, columns=["Part", "Sheet", "Columns recognised"])
 
 
-with st.expander("Check your own files", icon=":material/upload_file:"):
-    st.markdown("Any layout works: Excel or CSV, one row per month or one column per month, your own column "
-                "names in English or Hebrew. The budget is the only part that is needed; history, subtotals, assumptions and "
-                "public figures each switch on a check. For the history, 24 months is the minimum and 36 is "
-                "better: in the test, 36 months caught 86% of the biased accounts against 76% with 24. "
-                "Files are read in memory and never stored.")
+st.subheader("Try it with your own files", anchor=False)
+with st.expander("Upload the budget, and the history and public figures if you have them", icon=":material/upload_file:"):
+    st.markdown("**Any layout** · Excel or CSV, English or Hebrew headers. Only the budget is needed; history (36 months is best), "
+                "assumptions and public figures each switch on a check. Nothing is stored.")
     with st.container(horizontal=True):
         st.download_button("Example budget", example_file("budget_fy2027.xlsx"), "budget_fy2027.xlsx",
                            icon=":material/download:", on_click="ignore", key="get_budget")
@@ -192,42 +219,16 @@ with st.expander("Check your own files", icon=":material/upload_file:"):
                     st.session_state["source"] = "upload"
                     st.switch_page(REVIEW_PAGE)
 
-st.space("small")
-st.subheader("How it works", anchor=False)
-st.caption("Four steps. The first and the last are yours.")
-STEPS = [
-    ("gray", "person", "You", "Step 1", "Upload your files",
-     "The budget, in any layout. History optional."),
-    ("blue", "bolt", "Automatic", "Step 2", "Every line checked, three ways",
-     "Fixed formulas. Nothing is guessed."),
-    ("blue", "bolt", "Automatic", "Step 3", "AI writes the memo",
-     "No math. Code checks every number it writes."),
-    ("gray", "person", "You", "Step 4", "You review and approve",
-     "A short list, ranked by money."),
-]
-for column, (color, icon, who, step, title, text) in zip(st.columns(4, border=True), STEPS):
-    with column:
-        st.markdown(f":{color}-badge[:material/{icon}: {who}]")
-        st.caption(step)
-        st.markdown(f"**{title}**")
-        st.markdown(text)
+if proof:
+    st.subheader(f"Tested on {proof['files']} plans it had never seen", anchor=False)
+    k = st.columns(3, border=True)
+    report.kpi(k[0], "Planted problems caught", f"{proof['caught'] / proof['planted']:.1%}", sub=f"{proof['caught']:,} of {proof['planted']:,}")
+    report.kpi(k[1], "False alarms", f"{proof['false_alarms']}", sub=f"in {proof['files']} files")
+    report.kpi(k[2], "Real city budget", "78% vs 61%", sub="flagged accounts missed again (Baton Rouge)")
 
-st.caption("The three checks in step 2")
-CHECK_NOTES = [
-    ("blue", "1 · File errors", "Duplicates, totals that don't add up, swapped signs, odd amounts."),
-    ("orange", "2 · Past forecasts", "Accounts that keep missing their forecast the same way."),
-    ("violet", "3 · Assumptions", "Exchange rate, wages, inflation and interest, next to public figures."),
-]
-for column, (color, name, text) in zip(st.columns(3, border=True), CHECK_NOTES):
-    with column:
-        st.markdown(f":{color}-badge[{name}]")
-        st.markdown(text)
-
-st.space("small")
-st.subheader("Four of six tasks are done for you", anchor=False)
-st.caption("The same review, task by task. The memo comes as a draft and the decision stays yours.")
-you, auto, draft = ":gray-badge[You]", ":blue-badge[Automatic]", ":green-badge[Draft ready]"
-st.markdown(f"""
+with st.expander("Four of six tasks are done for you", icon=":material/task_alt:"):
+    you, auto, draft = ":gray-badge[You]", ":blue-badge[Automatic]", ":green-badge[Draft ready]"
+    st.markdown(f"""
 | Task | By hand | With Plan Auditor |
 |---|---|---|
 | Re-add totals and look for duplicates | {you} line by line | {auto} every line |
@@ -238,8 +239,6 @@ st.markdown(f"""
 | Decide and approve | {you} | {you} |
 | **Time for one review** | About 2 days (analyst's estimate for a plan this size) | Under a second for the checks, then the time to read one page |
 """)
-
-with st.expander("Where the two days and the research come from", icon=":material/menu_book:"):
     st.markdown(
         "- The two days are an analyst's working estimate for a plan this size, not a measurement.\n"
         "- FP&A teams spend 46% of their time collecting and validating data "
@@ -250,38 +249,18 @@ with st.expander("Where the two days and the research come from", icon=":materia
         "([Panko, What We Know About Spreadsheet Errors](http://panko.shidler.hawaii.edu/SSR/Mypapers/whatknow.htm)). "
         "The tool found 93% in its test.")
 
-st.space("small")
-st.subheader("Why fewer errors get through", anchor=False)
-REASONS = [
-    ("checklist", "Every line, every time", "Not only the big ones, and never tired."),
-    ("calculate", "No number is guessed", "Every figure comes from a formula."),
-    ("link", "Every sentence shows its source", "The row or the public figure behind it."),
-]
-for column, (icon, title, text) in zip(st.columns(3, border=True), REASONS):
-    with column:
-        st.markdown(f":material/{icon}: **{title}**")
-        st.caption(text)
-
-result = report.proof()
-if result:
-    st.space("small")
-    st.subheader(f"Tested on {result['files']} files it had never seen", anchor=False)
-    st.caption("Each file is an invented company plan with 20 problems planted in places and sizes drawn at random.")
-    caught_col, share_col, alarm_col = st.columns(3, border=True)
-    caught_col.metric("Planted problems caught", f"{result['caught']:,} of {result['planted']:,}")
-    share_col.metric("Share caught", f"{result['caught'] / result['planted']:.1%}")
-    alarm_col.metric("False alarms", f"{result['false_alarms']} in {result['files']} files")
-    with st.expander("How this was measured, and where it is weaker"):
+if proof:
+    with st.expander("How this was measured, and where it is weaker", icon=":material/science:"):
         st.markdown(
             f"Each test file has 13 file errors, 5 accounts whose actual runs 5% to 15% away from forecast, "
             f"and 2 assumptions set away from the public figure. The history has a typical monthly forecast "
-            f"miss of {result['typical_miss']:.0%} and a stretch of months when the whole company runs above "
+            f"miss of {proof['typical_miss']:.0%} and a stretch of months when the whole company runs above "
             f"or below forecast. The rules were fixed before these files were generated.")
         by_check = pd.DataFrame(
-            [(check, row["caught"], row["false_alarms"]) for check, row in result["by_check"].items()],
+            [(check, row["caught"], row["false_alarms"]) for check, row in proof["by_check"].items()],
             columns=["Check", "Planted problems caught", "False alarms"])
         st.table(by_check, hide_index=True, alt="Results of the test, by check")
-        by_miss = result["past_forecasts_by_typical_miss"]
+        by_miss = proof["past_forecasts_by_typical_miss"]
         st.markdown(
             "**Where it is weaker**\n\n"
             "- The 100 files are a simulation. On a real city budget (Baton Rouge, public data, 2018 to 2025), "
@@ -295,13 +274,3 @@ if result:
             "irregular account. It was not a planted error, but it is worth a look.\n"
             "- More history helps: with 36 months instead of 24, the past forecasts check caught 86% "
             "instead of 76%, with fewer false alarms (measured on 100 other files).")
-
-st.space("small")
-(cta,) = st.columns(1, border=True)
-with cta.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
-    st.markdown("**See what a finished review looks like**  \n"
-                f"The invented company, {example['budget_lines']:,} budget lines, "
-                f"{example['history_months']} months of history.")
-    if st.button("See an example review", type="primary", icon=":material/arrow_forward:",
-                 icon_position="right", key="example_bottom"):
-        open_example()

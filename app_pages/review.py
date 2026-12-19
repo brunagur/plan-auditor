@@ -13,16 +13,54 @@ review = st.session_state["upload_review"] if uploaded else report.example_revie
 findings = review["findings"]
 amounts, counts = report.totals(review)
 
-st.html(report.hero_html(review))
-top = report.top_html(review)
-if top:
-    st.html(top)
-elif findings.empty:
-    st.success("The three checks found nothing to flag in these files.", icon=":material/check_circle:")
+# ---- the dashboard: five KPIs, the split, the ranking, the first five cards ----
+with st.container(horizontal=True, vertical_alignment="center"):
+    st.markdown(f"### {md(review['label'])}")
+    st.caption("Example data · invented company" if review["example"] else "Your files · checked in memory, not stored")
+    st.space()
+    if uploaded and st.button("Show the example instead", icon=":material/swap_horiz:", key="back_to_example", type="tertiary"):
+        st.session_state["source"] = "example"
+        st.rerun()
 if review["notes"]:
     with st.expander(f"How your files were read: {len(review['notes'])} notes", icon=":material/info:"):
         for note in review["notes"]:
             st.markdown(f"- {md(note)}")
+
+total = sum(amounts.values())
+notes = report.tile_notes(review)
+k = st.columns(5, border=True)
+report.kpi(k[0], "Needs a second look", money(total), sub=f"{len(findings)} findings",
+           help="Money in question across the three checks. Every number comes from a formula.")
+report.kpi(k[1], "File errors", money(amounts["File errors"]), sub=notes["File errors"])
+flagged = int(review["accounts"].flagged.sum()) if len(review["accounts"]) else 0
+off = sum(r["differs"] for r in review["assumptions"]) if review["assumptions_checked"] else 0
+report.kpi(k[2], "Past forecasts", money(amounts["Past forecasts"]),
+           sub=f"{flagged} accounts keep missing" if review["history_months"] else "no history given", help=notes["Past forecasts"])
+report.kpi(k[3], "Assumptions", money(amounts["Assumptions"]) if review["assumptions_checked"] else "n/a",
+           sub=f"{off} of {len(review['assumptions'])} don't match" if review["assumptions_checked"] else "no public figures", help=notes["Assumptions"])
+report.kpi(k[4], "Checked", f"{review['budget_lines']:,} lines",
+           sub=f"{review['history_months']} months of history" if review["history_months"] else "no history given")
+
+if findings.empty:
+    st.success("The three checks found nothing to flag in these files.", icon=":material/check_circle:")
+else:
+    g = st.columns([2, 5], border=True)
+    with g[0]:
+        st.markdown("**By check**")
+        st.altair_chart(report.chart_donut(amounts), width="stretch")
+    with g[1]:
+        st.markdown("**Where to look first** · the largest findings")
+        st.altair_chart(report.chart_findings(review), width="stretch")
+    st.html(report.legend_html([c for c in report.CHECKS if amounts[c] > 0]))
+
+    sized = findings.dropna(subset=["amount_usd"])
+    for n, f in enumerate(sized.head(5).itertuples(), start=1):
+        st.html(report.finding_row_html(f, review, rank=n))
+    rest = sized.iloc[5:]
+    if len(rest):
+        with st.expander(f"The other {len(rest)} findings with an amount"):
+            for n, f in enumerate(rest.itertuples(), start=6):
+                st.html(report.finding_row_html(f, review, rank=n))
 
 DARK = report.dark()
 NAVY, GRAY, REST = ("#E2E8F0", "#475569", "#475569") if DARK else (report.NAVY, "#C9CED6", "#C2C2C2")
@@ -82,13 +120,12 @@ def item(title, detail, amount=None):
 file_col, forecast_col, assumption_col = st.columns(3, border=True)
 
 with file_col:
-    st.markdown(":blue-badge[Check 1]")
-    st.subheader("File errors", anchor=False)
+    st.markdown(":blue-badge[Check 1 · File errors]")
+    st.subheader(report.QUESTION["File errors"], anchor=False)
     errors = findings[findings.check == "File errors"]
     if errors.empty:
         st.caption("No problem found inside the file.")
     else:
-        st.caption(f"{len(errors)} found · {money(amounts['File errors'])}")
         by_problem = (errors.groupby("problem").agg(lines=("problem", "size"), amount=("amount_usd", "sum"))
                       .reset_index().sort_values(["amount", "lines"], ascending=False))
         by_problem["text"] = [
@@ -106,11 +143,10 @@ with file_col:
                  ).configure(background="transparent", font="Inter")
         st.altair_chart(chart, height=34 * len(by_problem) + 20,
                         alt="File errors by kind, with the money in question and the number of lines")
-        st.caption("Rows and amounts: in the full list below and in the Excel export.")
 
 with forecast_col:
-    st.markdown(":orange-badge[Check 2]")
-    st.subheader("Past forecasts", anchor=False)
+    st.markdown(":orange-badge[Check 2 · Past forecasts]")
+    st.subheader(report.QUESTION["Past forecasts"], anchor=False)
     accounts = review["accounts"]
     zero_as_plain = "datum.value == 0 ? '0%' : format(datum.value, '+.0%')"
     y_axis = alt.Y("label:N", sort=None, title=None, axis=alt.Axis(labelLimit=240, labelOverlap=False),
@@ -194,8 +230,8 @@ with forecast_col:
             gap_chart()
 
 with assumption_col:
-    st.markdown(":violet-badge[Check 3]")
-    st.subheader("Assumptions", anchor=False)
+    st.markdown(":violet-badge[Check 3 · Assumptions]")
+    st.subheader(report.QUESTION["Assumptions"], anchor=False)
     if not review["assumptions_checked"]:
         st.caption("Not checked: no public figures file was given.")
     else:
@@ -216,8 +252,6 @@ with assumption_col:
             detail = review["public_details"].get(row["assumption"])
             if detail and detail[2]:
                 st.caption(f"[{md(detail[0])}]({detail[2]})", help=detail[1])
-
-memo_col, proof_col = st.columns([3, 2], border=True)
 
 CODE_FOOTER = "Draft assembled by code from the findings. Review and edit before sending."
 
@@ -251,64 +285,49 @@ def draft_with_ai(review):
         st.session_state["upload_ai_memo"] = {**result, "label": review["label"]}
 
 
-with memo_col:
-    st.subheader("Review memo", anchor=False)
-    ai = report.example_ai_memo() if review["example"] else st.session_state.get("upload_ai_memo")
-    if ai and ai.get("label") not in (None, review["label"]):
-        ai = None
-    paragraphs, footer = (ai["paragraphs"], ai_footer(ai)) if ai else (report.memo(review), CODE_FOOTER)
-    if ai:
-        st.markdown(":blue-badge[:material/auto_awesome: Drafted by AI] "
-                    ":green-badge[:material/verified: Numbers checked by code]")
+ai = report.example_ai_memo() if review["example"] else st.session_state.get("upload_ai_memo")
+if ai and ai.get("label") not in (None, review["label"]):
+    ai = None
+paragraphs, footer = (ai["paragraphs"], ai_footer(ai)) if ai else (report.memo(review), CODE_FOOTER)
+from excel_export import review_workbook
+from memo_docx import memo_docx
+with st.container(horizontal=True):
+    st.download_button("Word: the memo", memo_docx(review, paragraphs, footer), "review_memo.docx",
+                       mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                       icon=":material/description:", on_click="ignore", key="export_memo")
+    st.download_button("Excel: findings and marked sheets", review_workbook(review), "plan_auditor_review.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       icon=":material/table_view:", on_click="ignore", key="export_excel",
+                       help="The findings, plus the original sheets with every flagged row marked in yellow.")
+
+with st.expander("The memo" + (" · drafted by AI, every number checked by code" if ai else " · assembled by code"),
+                 icon=":material/description:"):
     if not paragraphs:
         st.caption("Nothing to report.")
-
-    def paragraph(text, sources):
+    for text, sources in paragraphs:
         st.markdown(md(text) + "  \n" + " ".join(f":gray-badge[{md(source)}]" for source in sources))
-
-    if paragraphs:
-        paragraph(*paragraphs[0])
-    if len(paragraphs) > 1:
-        with st.expander(f"Read the full memo ({len(paragraphs)} paragraphs)", icon=":material/description:"):
-            for text, sources in paragraphs[1:]:
-                paragraph(text, sources)
-            st.caption(footer + " You approve before anything is sent.")
-    else:
-        st.caption(footer)
-    from excel_export import review_workbook
-    from memo_docx import memo_docx
-    with st.container(horizontal=True):
-        st.download_button("Export memo (Word)", memo_docx(review, paragraphs, footer), "review_memo.docx",
-                           mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                           icon=":material/download:", on_click="ignore", key="export_memo")
-        st.download_button("Export review (Excel)", review_workbook(review), "plan_auditor_review.xlsx",
-                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                           icon=":material/download:", on_click="ignore", key="export_excel",
-                           help="The findings, plus the original sheets with every flagged row marked in yellow.")
+    st.caption(footer + " You approve before anything is sent.")
     if not review["example"] and not ai and not findings.empty:
-        with st.expander("Draft this memo with AI, using your own OpenAI key", icon=":material/auto_awesome:"):
-            st.caption("Your key is used for this one request and then cleared; it is never stored. "
-                       "The request costs about one cent.")
-            with st.form("ai_draft", border=False):
-                st.text_input("OpenAI API key", type="password", key="visitor_key")
-                st.form_submit_button("Draft with AI", icon=":material/auto_awesome:", key="draft_ai",
-                                      on_click=draft_with_ai, args=(review,))
-            problem = st.session_state.pop("ai_draft_problem", None)
-            if problem:
-                st.error(problem)
+        st.divider()
+        st.markdown("**Let AI write it** · your own OpenAI key, used for this one request and then cleared; about one cent.")
+        with st.form("ai_draft", border=False):
+            st.text_input("OpenAI API key", type="password", key="visitor_key")
+            st.form_submit_button("Draft with AI", icon=":material/auto_awesome:", key="draft_ai",
+                                  on_click=draft_with_ai, args=(review,))
+        problem = st.session_state.pop("ai_draft_problem", None)
+        if problem:
+            st.error(problem)
 
-with proof_col:
-    result = report.proof()
-    if result:
-        st.subheader(f"Proof, measured on {result['files']} test files", anchor=False)
-        st.metric("Planted problems caught",
-                  f"{result['caught']:,} of {result['planted']:,} ({result['caught'] / result['planted']:.0%})")
-        st.metric("False alarms", f"{result['false_alarms']} in {result['files']} files")
-        st.caption("20 problems planted at random in each invented plan. Checks: under a second. "
-                   "By hand: about two days (estimate).")
-    else:
-        st.subheader("Proof", anchor=False)
-        st.caption("The test has not been run yet.")
+result = report.proof()
+if result:
+    with st.expander(f"How this was measured · {result['files']} test files it had never seen", icon=":material/science:"):
+        k = st.columns(3, border=True)
+        report.kpi(k[0], "Planted problems caught", f"{result['caught'] / result['planted']:.0%}",
+                   sub=f"{result['caught']:,} of {result['planted']:,}")
+        report.kpi(k[1], "False alarms", f"{result['false_alarms']}", sub=f"in {result['files']} files")
+        report.kpi(k[2], "Time for the checks", "< 1 s", sub="about two days by hand (estimate)")
+        st.caption("20 problems planted at random in each invented plan. On a real city budget (Baton Rouge, 2018 to 2025), "
+                   "the accounts flagged from 36 months of history missed the same way again 78% of the time, against 61% for the rest.")
 
 with st.expander(f"All {len(findings)} findings", icon=":material/list:"):
     table = findings.rename(columns={"check": "Check", "problem": "Problem", "key": "About", "where": "Where",
@@ -317,8 +336,3 @@ with st.expander(f"All {len(findings)} findings", icon=":material/list:"):
                  column_config={"Money in question (USD)": st.column_config.NumberColumn(format="dollar")})
     st.caption("The Excel export above holds this list, plus the original sheets with every flagged row "
                "marked in yellow and the problem written next to it.")
-
-if uploaded:
-    if st.button("Show the example instead", icon=":material/swap_horiz:", key="back_to_example"):
-        st.session_state["source"] = "example"
-        st.rerun()
