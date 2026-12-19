@@ -19,11 +19,24 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install playwright && playwright install --with-deps chromium
+      # The browser keeps its profile (cookies) from one run to the next. Streamlit counts every new
+      # browser as a new "unique viewer"; with a fresh browser each hour, the robot filled the App
+      # viewers list of both apps. With the same profile it counts as one viewer only.
+      - name: Bring back the browser profile of the last visit
+        uses: actions/cache/restore@v4
+        with:
+          path: browser_profile
+          key: keep-awake-profile-${{ github.run_id }}
+          restore-keys: keep-awake-profile-
       - name: Open each app like a visitor and wake it if it sleeps
         run: |
           python - <<'PY'
-          import re, time
+          import re, shutil, time
+          from pathlib import Path
           from playwright.sync_api import sync_playwright
+
+          PROFILE = Path("browser_profile")
+          print("profile from an earlier visit:", (PROFILE / "Default").exists())
 
           APPS = {
               "Plan Auditor": "https://plan-auditor.streamlit.app/",
@@ -31,7 +44,7 @@ jobs:
           }
           failed = []
           with sync_playwright() as p:
-              browser = p.chromium.launch()
+              browser = p.chromium.launch_persistent_context(str(PROFILE), headless=True)
               for name, url in APPS.items():
                   # one app that fails must not stop the visit to the other
                   try:
@@ -52,5 +65,14 @@ jobs:
                       print(name, "- error:", error)
                       failed.append(name)
               browser.close()
+          # only the cookies matter: drop the cached web files so the saved profile stays small
+          for folder in ("Cache", "Code Cache", "GPUCache", "Service Worker/CacheStorage"):
+              shutil.rmtree(PROFILE / "Default" / folder, ignore_errors=True)
           assert not failed, f"did not come up: {failed}"
           PY
+      - name: Keep the browser profile for the next visit
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: browser_profile
+          key: keep-awake-profile-${{ github.run_id }}
