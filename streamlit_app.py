@@ -2,9 +2,33 @@
 
 Run:  streamlit run streamlit_app.py
 """
+import sys
+from pathlib import Path
+
 import streamlit as st
 
 st.set_page_config(page_title="Plan Auditor", page_icon=":material/fact_check:", layout="wide")
+
+
+def drop_stale_modules():
+    """After an update, load this folder's modules again.
+
+    Streamlit reloads a changed module only while a browser is connected. On the hosted app an update
+    often arrives with nobody on the page, and the next visitor would get the new screens on top of the
+    old modules. The newest modification time of the code stands for the version: when it moves, every
+    module of this folder leaves memory, and the cached results go with it.
+    """
+    here = Path(__file__).resolve().parent
+    version = max(f.stat().st_mtime for f in [*here.glob("*.py"), *here.glob("app_pages/*.py")])
+    if getattr(sys, "_plan_auditor_version", None) == version:
+        return
+    for name in {f.stem for f in here.glob("*.py")}:
+        sys.modules.pop(name, None)
+    st.cache_data.clear()
+    sys._plan_auditor_version = version
+
+
+drop_stale_modules()
 
 # Cards: every bordered column is drawn as a card with a soft shadow, so it stands off the page.
 if st.get_option("theme.base") == "dark":
